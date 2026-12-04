@@ -4,7 +4,7 @@ Atelier local qui transforme des photos d'objets réels en modèles 3D texturés
 
 ## État
 
-Au 2026-12-04 : la commande `chantrea-3d` enchaîne import, analyse des photos, reconstruction, finition Blender, export et publication dans la bibliothèque. **Validée de bout en bout sur un jeu d'images de synthèse**, modèles chargés par Godot 4.7.2. Pas encore essayée sur de vraies photos.
+Au 2026-12-04 : la commande `chantrea-3d` enchaîne import, analyse des photos, reconstruction, finition Blender, export et publication dans la bibliothèque. **Validée de bout en bout sur un jeu d'images de synthèse**, modèles chargés par Godot 4.7.2. Premières vraies photos reçues le 4 décembre, mais d'un parc et non d'un seul objet : pas encore de modèle mesuré sur un objet réel. Une interface graphique locale reprend toute la chaîne (`./chantrea-3d-gui`).
 
 ```
 ./chantrea-3d doctor                                  # outils, disques, mémoire, alimentation
@@ -19,6 +19,18 @@ Au 2026-12-04 : la commande `chantrea-3d` enchaîne import, analyse des photos, 
 ./chantrea-3d run ~/photos/objet001 --height 0.35     # tout d'un coup, jusqu'à l'export
 ./chantrea-3d status                                  # où en est chaque objet
 ```
+
+### Interface graphique
+
+```
+./chantrea-3d-gui           # ouvre l'interface dans une fenêtre à part (Chrome en mode application)
+./chantrea-3d-gui --stop    # arrête le petit serveur local ; un calcul en cours va jusqu'au bout
+./chantrea-3d-gui --install # ajoute « Chantrea 3D Factory » au menu des applications (--uninstall pour le retirer)
+```
+
+La même chaîne, à la souris : choisir des photos ou une vidéo dans un sélecteur de fichiers, voir chaque photo avec son flou et son groupe d'alignement, lancer les étapes une à une avec leurs options, suivre la sortie du calcul en direct et l'arrêter, tourner autour du modèle obtenu en 3D. Elle montre aussi les modèles générés par IA (marqués « non mesuré ») et la bibliothèque. Une barre en haut affiche l'espace disque, la mémoire disponible et la batterie.
+
+Fonctionnement : `gui/server.py` (bibliothèque standard de Python, aucune installation) n'écoute que sur 127.0.0.1 et exige un jeton tiré au démarrage ; il ne fait que lancer les commandes ci-dessus et `tools/generate_from_photos.py`, une à la fois, avec leurs propres garde-fous, et écrit leur sortie dans `logs/gui/` sur le disque de données. La page `gui/index.html` tient en un fichier ; la vue 3D charge three.js depuis le CDN jsDelivr, et sans réseau la page montre l'aperçu fixe. Vignettes sans métadonnées dans `cache/gui_thumbs/`.
 
 Chaque étape lourde vérifie d'abord l'espace disque, la mémoire disponible et l'alimentation, et refuse de tourner en même temps qu'une autre. Une étape déjà faite n'est pas refaite ; `reconstruct --restart` repart de l'alignement. La reconstruction n'a pas d'unité : sans `--height` ou `--longest`, la forme est juste mais la taille arbitraire, et la fiche du modèle le dit.
 

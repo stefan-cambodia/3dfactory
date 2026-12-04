@@ -1,0 +1,82 @@
+#!/bin/sh
+# Ouvre l'interface graphique de Chantrea 3D Factory dans une fenêtre à part (mode application de Chrome ou
+# Chromium), sinon dans le navigateur par défaut. Démarre le petit serveur local (127.0.0.1) s'il ne tourne pas.
+#
+#   ./chantrea-3d-gui           ouvrir l'interface
+#   ./chantrea-3d-gui --stop    arrêter le serveur (un calcul en cours continue jusqu'au bout)
+#   ./chantrea-3d-gui --url     afficher l'adresse, avec son jeton
+#   ./chantrea-3d-gui --install    ajouter « Chantrea 3D Factory » au menu des applications (entrée et icône dans
+#                                  ~/.local/share) ; l'entrée lance ce script-ci, depuis ce dossier
+#   ./chantrea-3d-gui --uninstall  retirer l'entrée et l'icône, et rien d'autre
+set -eu
+here=$(dirname "$(readlink -f "$0")")
+state="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/chantrea-3d-gui.json"
+port=${CHANTREA_GUI_PORT:-8765}
+
+running() {
+	[ -f "$state" ] || return 1
+	pid=$(sed -n 's/.*"pid": \([0-9]*\).*/\1/p' "$state")
+	[ -n "$pid" ] && kill -0 "$pid" 2>/dev/null
+}
+
+data="${XDG_DATA_HOME:-$HOME/.local/share}"
+entry="$data/applications/chantrea-3d-factory.desktop"
+icon="$data/icons/hicolor/scalable/apps/chantrea-3d-factory.svg"
+
+case "${1:-}" in
+--install)
+	mkdir -p "$(dirname "$entry")" "$(dirname "$icon")"
+	cat > "$icon" <<'SVG'
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#0a6a73"/><path d="M16 6 26 11.5v11L16 28 6 22.5v-11z" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><path d="M6 11.5 16 17l10-5.5M16 17v11" fill="none" stroke="#fff" stroke-width="2.2" stroke-linejoin="round"/><circle cx="16" cy="17" r="2.6" fill="#fcc419"/></svg>
+SVG
+	cat > "$entry" <<DESKTOP
+[Desktop Entry]
+Type=Application
+Name=Chantrea 3D Factory
+GenericName=Photos vers modèles 3D
+Comment=Transformer des photos d'objets réels en modèles 3D pour Godot
+Exec="$here/chantrea-3d-gui"
+Path=$here
+Icon=chantrea-3d-factory
+Terminal=false
+Categories=Graphics;3DGraphics;
+DESKTOP
+	command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$(dirname "$entry")" >/dev/null 2>&1 || true
+	echo "« Chantrea 3D Factory » ajouté au menu des applications."
+	echo "  Entrée : $entry"
+	echo "  Icône  : $icon"
+	echo "  Lance  : $here/chantrea-3d-gui (si le projet change de dossier, relancer --install)"
+	exit 0 ;;
+--uninstall)
+	rm -f "$entry" "$icon"
+	command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "$(dirname "$entry")" >/dev/null 2>&1 || true
+	echo "entrée de menu et icône retirées"
+	exit 0 ;;
+--stop)
+	if running; then kill "$pid" && echo "serveur arrêté (pid $pid)"; else echo "le serveur ne tourne pas"; fi
+	exit 0 ;;
+esac
+
+if ! running; then
+	logdir="${XDG_STATE_HOME:-$HOME/.local/state}/chantrea-3d-factory"
+	mkdir -p "$logdir"
+	nohup "$here/.venv/bin/python" -B "$here/gui/server.py" --port "$port" >"$logdir/gui-server.log" 2>&1 &
+	i=0
+	while ! running; do
+		i=$((i + 1))
+		if [ $i -gt 50 ]; then echo "le serveur ne démarre pas, voir $logdir/gui-server.log" >&2; exit 1; fi
+		sleep 0.1
+	done
+fi
+url=$(sed -n 's/.*"url": "\([^"]*\)".*/\1/p' "$state")
+
+case "${1:-}" in
+--url) echo "$url"; exit 0 ;;
+esac
+
+for b in google-chrome-stable google-chrome chromium chromium-browser; do
+	if command -v "$b" >/dev/null 2>&1; then
+		exec "$b" --app="$url" --class=chantrea-3d-factory >/dev/null 2>&1
+	fi
+done
+exec xdg-open "$url"

@@ -216,7 +216,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <p class="eyebrow">Suivi du projet</p>
   <h1>Chantrea 3D Factory</h1>
   <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
-  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 19 h 40</b>. Étape en cours : <b id="etape">phase 4 ; premières vraies photos reçues, mais d'un parc et non d'un objet ; la photogrammétrie attend toujours 20 à 40 photos d'un même objet</b>.</p>
+  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 19 h 45</b>. Étape en cours : <b id="etape">phase 4 ; premières vraies photos reçues, mais d'un parc et non d'un objet ; la photogrammétrie attend toujours 20 à 40 photos d'un même objet</b>.</p>
 </header>
 
 <section id="phases" aria-label="Phases">
@@ -235,6 +235,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Fait</h3>
       <ul id="fait">
+        <li><b>Interface graphique</b> : « Chantrea 3D Factory » dans le menu des applications (ou <code>./chantrea-3d-gui</code>) ouvre une fenêtre qui reprend toute la chaîne à la souris. On y choisit les photos ou la vidéo, on voit chaque photo avec son flou et son groupe d'alignement, on lance les étapes une à une et on suit le calcul en direct, avec un bouton d'arrêt. Les modèles se regardent en 3D ; les modèles générés et la bibliothèque y sont aussi. Rien installé ; serveur local réservé à cette machine.</li>
         <li><b>Premières vraies photos (22, parc de Kampot)</b> : bien analysées (aucune floue), mais elles font le tour du parc, pas d'un objet ; 4 seulement se raccordent. Pas de modèle mesuré possible avec ce lot. La commande le dit désormais d'elle-même et s'arrête avant le calcul lourd.</li>
         <li><b>Repli génératif sur la statue de la sirène</b>, modèles « générés, non mesurés » : TripoSR (2 min) donne le socle mais une figure grossière ; TRELLIS.2 à une photo (10 min) une statue reconnaissable et <b>debout</b> ; à deux photos, face et dos (17 min), la queue de poisson prend sa vraie forme vue de dos. Jugé à l'œil : pas de vérité mesurée pour cette statue.</li>
         <li>Essai TRELLIS.2 sur une statue équestre de la médiathèque (privée, rien publié) : cheval et cavalier cohérents sous tous les angles, mais une dalle noire inventée sous les sabots.</li>
@@ -267,7 +268,8 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card ask">
       <h3>J'attends de toi</h3>
       <ul id="attente">
-        <li><b>Brancher le chargeur</b> : batterie à 35 % à 19 h 23, sur batterie. Sous 20 %, les calculs lourds se refusent d'eux-mêmes.</li>
+        <li><b>Essayer l'interface</b> : « Chantrea 3D Factory » dans le menu des applications. Me dire ce qui manque ou gêne.</li>
+        <li><b>Brancher le chargeur</b> : batterie à 23 % à 19 h 43, sur batterie. Sous 20 %, les calculs lourds se refusent d'eux-mêmes.</li>
         <li><b>L'objet de test</b> : le lot du parc ne suffit pas. Il faut 20 à 40 photos <b>d'un seul objet</b> mat, en un tour complet, chaque photo à 10 à 20° de la précédente, sans zoomer ; ou une vidéo de 30 à 60 s en tournant lentement autour de lui. La statue de la sirène irait très bien. Puis <code>./chantrea-3d run &lt;dossier ou vidéo&gt; --height &lt;hauteur en mètres&gt;</code>.</li>
         <li><b>Adaptateur 3D Buggy, deux décisions</b> : acceptes-tu des fichiers binaires (modèle et texture) dans le dépôt du jeu, qui n'en contient aucun aujourd'hui ? Et puis-je y créer une branche dédiée, alors que d'autres sessions y travaillent ?</li>
       </ul>
@@ -430,6 +432,10 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
 <section id="journal">
   <h2>Journal</h2>
   <ol class="journal" id="journal-lignes">
+    <li>
+      <time datetime="2026-12-04T19:45">4 décembre 2026, 19 h 30 à 19 h 45</time>
+      <p>Interface graphique : serveur local en Python (127.0.0.1, jeton) et page en un fichier, ouverte comme l'éditeur de circuits. Elle lance les commandes existantes, une à la fois. Trois défauts trouvés en l'essayant et corrigés : le bouton d'arrêt sans effet, les photos HEIC hors de leur groupe d'alignement, « Reconstruire » proposé pour un lot de 4 photos alignées. 5 tests de plus (48 réussis). Rien installé, rien supprimé. À la demande : entrée « Chantrea 3D Factory » ajoutée au menu des applications, puis tout poussé sur <code>main</code>.</p>
+    </li>
     <li>
       <time datetime="2026-12-04T19:30">4 décembre 2026, 18 h 00 à 19 h 30</time>
       <p>22 photos HEIC reçues (parc de Kampot). Analyse <code>ok</code>, mais 4 photos alignées sur 22 : le lot fait le tour du parc, pas d'un objet. Ajout d'un arrêt sous 5 photos alignées, avec un message qui explique la prise de vue ; 5 tests de plus (43 réussis). Repli génératif sur la statue : TripoSR, TRELLIS.2 à une puis deux photos, tous acceptés par Godot, debout, sans erreur du pilote. Puis TRELLIS.2 sur une statue équestre de la médiathèque, dalle inventée sous les sabots. Session interrompue deux fois ; journal reconstitué d'après les fichiers. Rien installé, rien supprimé. Puis, à la demande : tout poussé sur <code>main</code> (<code>9c6cfa5</code>).</p>

@@ -1,0 +1,978 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chantrea 3D Factory</title>
+<style>
+:root {
+  --paper: #f1f4f5; --surface: #ffffff; --sunk: #e9eef0; --ink: #16212b; --muted: #55636f; --line: #d2d9de;
+  --accent: #0a6a73; --accent-ink: #ffffff; --accent-soft: #dcf0f1;
+  --ok: #2a7548; --ok-soft: #e1f1e7; --warn: #8f5500; --warn-soft: #fbeed6;
+  --crit: #b0271f; --crit-soft: #fbe3e1; --idle: #5f6b76; --idle-soft: #e8ecef;
+  --gen: #6b3fa0; --gen-soft: #efe6f8;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "DejaVu Sans Mono", monospace;
+  --radius: 8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0f161b; --surface: #172027; --sunk: #121a20; --ink: #e5ebef; --muted: #9aa8b3; --line: #2a363f;
+    --accent: #56c2ca; --accent-ink: #0b1a1d; --accent-soft: #123338;
+    --ok: #6fc791; --ok-soft: #153324; --warn: #e7b35a; --warn-soft: #3a2a10;
+    --crit: #f08a80; --crit-soft: #3d1a17; --idle: #9aa8b3; --idle-soft: #222c33;
+    --gen: #c4a0f0; --gen-soft: #2b2138;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { font: 14px/1.45 var(--body); color: var(--ink); background: var(--paper);
+  display: grid; grid-template-rows: auto 1fr auto; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; border: 1px solid var(--line); background: var(--surface); border-radius: 6px;
+  padding: 6px 12px; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.danger { color: var(--crit); }
+button.link { border: 0; background: none; padding: 0; color: var(--accent); text-decoration: underline; }
+input[type=text], input[type=number], select { border: 1px solid var(--line); background: var(--surface);
+  border-radius: 6px; padding: 5px 8px; }
+input[type=number] { width: 7.5em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+code, .mono { font-family: var(--mono); font-size: 12.5px; }
+h1, h2, h3 { margin: 0; line-height: 1.2; }
+.muted { color: var(--muted); }
+.hidden { display: none !important; }
+
+/* barre du haut */
+header { display: flex; align-items: center; gap: 16px; padding: 10px 16px; background: var(--surface);
+  border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+header h1 { font-size: 17px; letter-spacing: .01em; }
+header h1 span { color: var(--accent); }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; flex: 1; }
+.chip { display: inline-flex; gap: 6px; align-items: baseline; padding: 3px 9px; border-radius: 999px;
+  background: var(--idle-soft); color: var(--idle); font-size: 12.5px; white-space: nowrap; }
+.chip b { color: var(--ink); font-weight: 600; }
+.chip.ok { background: var(--ok-soft); color: var(--ok); }
+.chip.warn { background: var(--warn-soft); color: var(--warn); }
+.chip.crit { background: var(--crit-soft); color: var(--crit); }
+.chip.ok b, .chip.warn b, .chip.crit b { color: inherit; }
+.actions { display: flex; gap: 8px; }
+
+/* corps */
+main { display: grid; grid-template-columns: 300px 1fr; min-height: 0; }
+aside { border-right: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column;
+  min-height: 0; }
+.tabs { display: flex; border-bottom: 1px solid var(--line); }
+.tabs button { flex: 1; border: 0; border-radius: 0; background: none; padding: 10px 4px;
+  border-bottom: 2px solid transparent; color: var(--muted); }
+.tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
+.tabs .count { font-size: 11px; color: var(--muted); margin-left: 3px; }
+#list { overflow: auto; flex: 1; padding: 6px; }
+.item { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: center; padding: 7px;
+  border-radius: var(--radius); cursor: pointer; border: 1px solid transparent; width: 100%; text-align: left;
+  background: none; }
+.item:hover { background: var(--sunk); }
+.item[aria-current=true] { background: var(--accent-soft); border-color: var(--accent); }
+.item img, .item .noimg { width: 52px; height: 52px; object-fit: cover; border-radius: 6px; background: var(--sunk); }
+.item .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .s { font-size: 12px; color: var(--muted); }
+.dots { display: flex; gap: 3px; margin-top: 4px; }
+.dots i { width: 14px; height: 4px; border-radius: 2px; background: var(--line); }
+.dots i.ok { background: var(--ok); } .dots i.warn { background: var(--warn); } .dots i.crit { background: var(--crit); }
+.empty { padding: 18px 12px; color: var(--muted); }
+
+#detail { overflow: auto; padding: 18px 22px 30px; min-width: 0; }
+.welcome { max-width: 720px; }
+.welcome h2 { font-size: 22px; margin-bottom: 8px; }
+.welcome ol { padding-left: 20px; }
+.title-row { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+.title-row h2 { font-size: 22px; }
+.pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600;
+  background: var(--idle-soft); color: var(--idle); white-space: nowrap; }
+.pill.ok { background: var(--ok-soft); color: var(--ok); } .pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.crit { background: var(--crit-soft); color: var(--crit); } .pill.gen { background: var(--gen-soft); color: var(--gen); }
+.pill.acc { background: var(--accent-soft); color: var(--accent); }
+
+.banner { border-radius: var(--radius); padding: 10px 14px; margin-bottom: 14px; border-left: 4px solid; }
+.banner.gen { background: var(--gen-soft); border-color: var(--gen); }
+.banner.warn { background: var(--warn-soft); border-color: var(--warn); }
+.banner.crit { background: var(--crit-soft); border-color: var(--crit); }
+.banner.info { background: var(--accent-soft); border-color: var(--accent); }
+
+.grid2 { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
+@media (max-width: 1180px) { .grid2 { grid-template-columns: 1fr; } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px;
+  margin-bottom: 16px; }
+.card h3 { font-size: 15px; margin-bottom: 10px; }
+
+/* étapes */
+.steps { list-style: none; margin: 0; padding: 0; }
+.step { display: grid; grid-template-columns: 26px 1fr; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.step:first-child { border-top: 0; padding-top: 2px; }
+.step .n { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
+  font-weight: 700; background: var(--idle-soft); color: var(--idle); }
+.step.ok .n { background: var(--ok); color: var(--surface); }
+.step.warn .n { background: var(--warn); color: var(--surface); }
+.step.crit .n { background: var(--crit); color: var(--surface); }
+.step.next .n { background: var(--accent); color: var(--accent-ink); }
+.step .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.step .head b { font-size: 14px; }
+.step .info { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.step form { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 13px; }
+.step form label { display: inline-flex; gap: 5px; align-items: center; }
+
+/* visionneuse */
+.viewer { position: relative; aspect-ratio: 4 / 3; background: radial-gradient(circle at 50% 40%, var(--surface), var(--sunk));
+  border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin-bottom: 10px; }
+.viewer canvas, .viewer img.fallback { width: 100%; height: 100%; display: block; object-fit: contain; }
+.viewer .overlay { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; }
+.viewer .overlay button { padding: 3px 9px; font-size: 12.5px; background: color-mix(in srgb, var(--surface) 85%, transparent); }
+.viewer .overlay button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.viewer .dims { position: absolute; right: 10px; bottom: 8px; font: 12px var(--mono); color: var(--muted);
+  background: color-mix(in srgb, var(--surface) 80%, transparent); padding: 2px 6px; border-radius: 4px; }
+.viewer .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 20px;
+  text-align: center; }
+dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 13px; }
+dl.kv dt { color: var(--muted); }
+dl.kv dd { margin: 0; }
+
+/* photos */
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.ph { position: relative; border-radius: 6px; overflow: hidden; background: var(--sunk); aspect-ratio: 4 / 3;
+  border: 2px solid transparent; padding: 0; }
+.ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ph.out { border-color: var(--crit); } .ph.out img { opacity: .55; }
+.ph.watch { border-color: var(--warn); }
+.ph .tag { position: absolute; left: 4px; bottom: 4px; font: 11px var(--mono); background: rgba(0,0,0,.62);
+  color: #fff; padding: 1px 5px; border-radius: 3px; }
+.ph .grp { position: absolute; right: 4px; top: 4px; font: 600 11px var(--body); background: var(--accent);
+  color: var(--accent-ink); padding: 1px 6px; border-radius: 999px; }
+.ph .grp.none { background: var(--crit); color: #fff; }
+.legend { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; }
+.msgs { list-style: none; padding: 0; margin: 0 0 10px; font-size: 13px; }
+.msgs li { padding: 4px 0 4px 10px; border-left: 3px solid var(--line); margin-bottom: 4px; }
+.msgs li.avertissement { border-color: var(--warn); } .msgs li.bloquant { border-color: var(--crit); }
+.inputs { display: flex; gap: 8px; flex-wrap: wrap; }
+.inputs img { width: 160px; height: 160px; object-fit: contain; border-radius: 6px; border: 1px solid var(--line);
+  background: repeating-conic-gradient(var(--sunk) 0 25%, var(--surface) 0 50%) 0 0 / 16px 16px; }
+
+/* console des calculs */
+footer { border-top: 1px solid var(--line); background: var(--surface); }
+.jobbar { display: flex; align-items: center; gap: 12px; padding: 7px 16px; flex-wrap: wrap; }
+.jobbar .label { font-weight: 600; }
+.spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--accent); border-right-color: transparent;
+  animation: spin 1s linear infinite; display: inline-block; vertical-align: -1px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+#log { margin: 0; max-height: 34vh; overflow: auto; padding: 8px 16px 12px; font: 12px/1.45 var(--mono);
+  white-space: pre-wrap; word-break: break-word; background: var(--sunk); border-top: 1px solid var(--line); }
+footer.collapsed #log { display: none; }
+
+/* fenêtres */
+dialog { border: 1px solid var(--line); border-radius: 12px; padding: 0; background: var(--surface); color: var(--ink);
+  width: min(880px, 94vw); max-height: 90vh; }
+dialog::backdrop { background: rgba(10, 16, 20, .45); }
+dialog form.dlg { display: flex; flex-direction: column; max-height: 90vh; }
+dialog .dh { padding: 14px 18px 8px; }
+dialog .dh h2 { font-size: 18px; margin-bottom: 4px; }
+dialog .db { padding: 6px 18px; overflow: auto; flex: 1; }
+dialog .df { padding: 12px 18px; border-top: 1px solid var(--line); display: flex; gap: 8px; justify-content: flex-end;
+  align-items: center; flex-wrap: wrap; }
+dialog .df .grow { flex: 1; font-size: 13px; color: var(--muted); }
+.fields { display: flex; gap: 10px 18px; flex-wrap: wrap; margin: 10px 0; align-items: center; font-size: 13px; }
+.fields label { display: inline-flex; gap: 6px; align-items: center; }
+.browser { border: 1px solid var(--line); border-radius: var(--radius); }
+.browser .bar { display: flex; gap: 6px; align-items: center; padding: 6px 8px; border-bottom: 1px solid var(--line);
+  flex-wrap: wrap; }
+.browser .bar .path { font: 12px var(--mono); color: var(--muted); flex: 1; min-width: 200px; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.browser .places { display: flex; gap: 4px; flex-wrap: wrap; }
+.browser .places button { padding: 2px 8px; font-size: 12px; }
+.browser ul { list-style: none; margin: 0; padding: 4px; height: 300px; overflow: auto; }
+.browser li { display: flex; align-items: center; gap: 8px; padding: 3px 6px; border-radius: 5px; font-size: 13px; }
+.browser li:hover { background: var(--sunk); }
+.browser li .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.browser li.dir .nm { cursor: pointer; font-weight: 500; }
+.browser li .sz { font: 11px var(--mono); color: var(--muted); }
+.browser li img { width: 34px; height: 26px; object-fit: cover; border-radius: 3px; background: var(--sunk); }
+.chosen { font-size: 13px; margin: 8px 0 0; }
+.lightbox { width: auto; max-width: 94vw; }
+.lightbox img { display: block; max-width: 92vw; max-height: 80vh; }
+.lightbox .cap { padding: 8px 12px; font-size: 13px; display: flex; gap: 12px; align-items: center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Chantrea <span>3D</span> Factory</h1>
+  <div class="chips" id="chips" aria-live="polite"></div>
+  <div class="actions">
+    <button class="primary" id="btn-new">Nouvel objet…</button>
+    <button id="btn-gen">Générer depuis 1–2 photos…</button>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="objects" aria-selected="true">Objets<span class="count" id="c-objects"></span></button>
+      <button role="tab" data-tab="generated" aria-selected="false">Générés<span class="count" id="c-generated"></span></button>
+      <button role="tab" data-tab="library" aria-selected="false">Bibliothèque<span class="count" id="c-library"></span></button>
+    </div>
+    <div id="list"></div>
+  </aside>
+  <section id="detail"></section>
+</main>
+
+<footer id="console" class="collapsed">
+  <div class="jobbar">
+    <span id="job-state" class="muted">Aucun calcul en cours.</span>
+    <span style="flex:1"></span>
+    <button id="btn-stop" class="danger hidden">Arrêter</button>
+    <button id="btn-log">Afficher la sortie</button>
+  </div>
+  <pre id="log" aria-live="off"></pre>
+</footer>
+
+<!-- Nouvel objet -->
+<dialog id="dlg-new">
+  <form class="dlg" method="dialog">
+    <div class="dh">
+      <h2>Nouvel objet : importer des photos ou une vidéo</h2>
+      <p class="muted" style="margin:0">20 à 40 photos <b>d'un seul objet</b> mat, en un tour complet, chaque photo à 10–20° de la précédente, sans zoomer ; ou une vidéo de 30 à 60 s en tournant lentement autour. Les originaux ne sont pas modifiés.</p>
+    </div>
+    <div class="db">
+      <div class="browser" id="br-new"></div>
+      <p class="chosen" id="new-chosen"></p>
+      <div class="fields">
+        <label>Identifiant <input type="text" id="new-id" placeholder="ex. statue-sirene" size="22"></label>
+        <label>Images tirées d'une vidéo <input type="number" id="new-frames" value="80" min="5" max="400"></label>
+        <label><input type="checkbox" id="new-analyze" checked> analyser ensuite</label>
+      </div>
+    </div>
+    <div class="df">
+      <span class="grow" id="new-hint"></span>
+      <button value="cancel" formnovalidate>Annuler</button>
+      <button class="primary" id="new-go" value="go" disabled>Importer</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Génération -->
+<dialog id="dlg-gen">
+  <form class="dlg" method="dialog">
+    <div class="dh">
+      <h2>Générer un modèle depuis une ou deux photos</h2>
+      <p class="banner gen" style="margin:6px 0 0"><b>Géométrie inventée par l'IA.</b> Seules les faces visibles sur les photos s'appuient sur elles ; le reste est deviné. Échelle inconnue. À utiliser comme décor, jamais comme mesure.</p>
+    </div>
+    <div class="db">
+      <div class="browser" id="br-gen"></div>
+      <p class="chosen" id="gen-chosen"></p>
+      <div class="fields">
+        <label>Moteur
+          <select id="gen-engine">
+            <option value="auto">automatique</option>
+            <option value="trellis">TRELLIS.2 (GPU, 10 à 17 min, le plus fidèle)</option>
+            <option value="triposr">TripoSR (2 à 4 min, plus grossier)</option>
+          </select></label>
+        <label id="gen-angle-wrap">Photo 2 prise
+          <select id="gen-angle">
+            <option value="180">de dos (180°)</option>
+            <option value="90">depuis la droite (90°)</option>
+            <option value="-90">depuis la gauche (−90°)</option>
+            <option value="45">à 45° à droite</option>
+            <option value="-45">à 45° à gauche</option>
+          </select></label>
+        <label>Nom <input type="text" id="gen-name" size="22" placeholder="ex. sirene-face-dos"></label>
+      </div>
+      <p class="muted" style="font-size:13px">Une photo détourée (PNG à fond transparent) est prise telle quelle ; sinon le fond est retiré automatiquement. Les photos HEIC ne sont pas lues par le moteur : passer par un objet importé (copies JPEG dans le dossier de travail).</p>
+    </div>
+    <div class="df">
+      <span class="grow" id="gen-hint"></span>
+      <button value="cancel" formnovalidate>Annuler</button>
+      <button class="primary" id="gen-go" value="go" disabled>Générer</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlg-photo" class="lightbox">
+  <form method="dialog">
+    <img id="lb-img" alt="">
+    <div class="cap"><span id="lb-cap" style="flex:1"></span><button>Fermer</button></div>
+  </form>
+</dialog>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
+</script>
+<script type="module">
+// Visionneuse 3D. Chargée depuis un CDN : sans réseau, la page garde l'aperçu image.
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+
+function create(container, onInfo) {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  container.prepend(renderer.domElement);
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 1000);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f94, 1.6));
+  const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+  sun.position.set(3, 5, 4);
+  scene.add(sun);
+  const controls = new OrbitControls(camera, renderer.domElement);
+  controls.enableDamping = true;
+  let model = null, grid = null, alive = true;
+
+  function resize() {
+    const w = container.clientWidth, h = container.clientHeight;
+    if (!w || !h) return;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  new ResizeObserver(resize).observe(container);
+  resize();
+  (function loop() {
+    if (!alive) return;
+    controls.update();
+    renderer.render(scene, camera);
+    requestAnimationFrame(loop);
+  })();
+
+  function clear() {
+    for (const obj of [model, grid]) {
+      if (!obj) continue;
+      scene.remove(obj);
+      obj.traverse(o => {
+        o.geometry?.dispose?.();
+        for (const m of [].concat(o.material || [])) {
+          for (const k in m) if (m[k]?.isTexture) m[k].dispose();
+          m.dispose?.();
+        }
+      });
+    }
+    model = grid = null;
+  }
+
+  return {
+    load(url) {
+      return new Promise((resolve, reject) => {
+        new GLTFLoader().load(url, gltf => {
+          clear();
+          model = gltf.scene;
+          scene.add(model);
+          const box = new THREE.Box3().setFromObject(model);
+          const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
+          const radius = Math.max(size.length() / 2, 1e-3);
+          const step = Math.pow(10, Math.floor(Math.log10(Math.max(size.x, size.z) || 1)));
+          const extent = Math.ceil(Math.max(size.x, size.z) * 1.6 / step) * step;
+          grid = new THREE.GridHelper(extent, Math.round(extent / step) * 2, 0x7d8a94, 0xb5bec5);
+          grid.position.set(centre.x, box.min.y, centre.z);
+          grid.material.transparent = true;
+          grid.material.opacity = 0.5;
+          scene.add(grid);
+          controls.target.copy(centre);
+          const dist = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 1.05;
+          camera.position.copy(centre).add(new THREE.Vector3(0.75, 0.45, 1).normalize().multiplyScalar(dist));
+          camera.near = dist / 200; camera.far = dist * 20;
+          camera.updateProjectionMatrix();
+          let tris = 0;
+          model.traverse(o => { if (o.isMesh) tris += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+          onInfo?.({ size: [size.x, size.y, size.z], triangles: Math.round(tris), gridStep: step });
+          resolve();
+        }, undefined, reject);
+      });
+    },
+    dispose() { alive = false; clear(); renderer.dispose(); renderer.domElement.remove(); },
+  };
+}
+window.Viewer3D = { create };
+window.dispatchEvent(new Event("viewer3d-ready"));
+</script>
+
+<script>
+"use strict";
+const TOKEN = new URLSearchParams(location.search).get("t") || "";
+const $ = s => document.querySelector(s);
+const el = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") e.className = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "text") e.textContent = v;
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const kid of kids.flat()) if (kid != null && kid !== false) e.append(kid.nodeType ? kid : String(kid));
+  return e;
+};
+const fmt = (x, d = 1) => x == null ? "—" : Number(x).toLocaleString("fr-FR", { maximumFractionDigits: d, minimumFractionDigits: 0 });
+const bytes = b => b == null ? "" : b > 2**30 ? fmt(b / 2**30) + " Gio" : b > 2**20 ? fmt(b / 2**20) + " Mio" : fmt(b / 1024, 0) + " Kio";
+const slug = s => s.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9_]+/g, "-").replace(/^[-_]+|[-_]+$/g, "");
+const dataUrl = rel => `/data/${rel.split("/").map(encodeURIComponent).join("/")}?t=${encodeURIComponent(TOKEN)}`;
+const thumbUrl = (id, name, side = 360) => `/thumb/object?id=${encodeURIComponent(id)}&name=${encodeURIComponent(name)}&side=${side}&t=${encodeURIComponent(TOKEN)}`;
+const fileThumb = (path, side = 120) => `/thumb/file?path=${encodeURIComponent(path)}&side=${side}&t=${encodeURIComponent(TOKEN)}`;
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? { headers: { "X-Token": TOKEN } }
+    : { method: "POST", headers: { "X-Token": TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || `erreur ${r.status}`);
+  return data;
+}
+
+const S = { tab: "objects", selected: null, objects: [], generated: [], library: { objects: [] }, machine: null,
+  job: null, logN: null, logOffset: 0, onJobEnd: null, viewer: null, dataRoot: "" };
+
+/* ------------------------------------------------------------------ barre machine */
+function chips(m) {
+  const box = $("#chips"); box.replaceChildren();
+  const add = (cls, label, value, title) => box.append(el("span", { class: "chip " + cls, title }, label, el("b", { text: value })));
+  if (!m.mounted) add("crit", "Disque de données", "non monté", "udisksctl mount -b /dev/sda1");
+  else add(m.free_data_gib < m.limits.min_free_data_disk_gb ? "crit" : "ok", "KODAK libre", fmt(m.free_data_gib, 0) + " Gio", m.data_root);
+  add(m.free_system_gib < m.limits.min_free_system_disk_gb ? "crit" : "", "Interne libre", fmt(m.free_system_gib, 0) + " Gio");
+  add(m.available_ram_gib < m.limits.min_available_ram_gb ? "warn" : "", "Mémoire dispo", `${fmt(m.available_ram_gib)} / ${fmt(m.total_ram_gib, 0)} Gio`,
+      `Un calcul lourd demande ${m.limits.min_available_ram_gb} Gio disponibles`);
+  const p = m.power;
+  if (p.battery_percent != null) {
+    if (p.on_ac) add("ok", "Secteur", p.battery_percent + " %");
+    else add(p.battery_percent < m.limits.min_battery_percent ? "crit" : "warn", "Batterie", p.battery_percent + " %",
+             `Sous ${m.limits.min_battery_percent} % sans secteur, les calculs lourds se refusent`);
+  }
+  if (m.heavy_lock && !(S.job && S.job.status === "running")) add("warn", "Calcul lourd", "lancé hors de l'interface", m.heavy_lock);
+}
+
+/* ------------------------------------------------------------------ listes */
+function stepClass(v) { return v === true || v === "ok" ? "ok" : v === false || v === "bloquant" ? "crit" : v == null ? "" : "warn"; }
+
+function renderList() {
+  const list = $("#list"); list.replaceChildren();
+  $("#c-objects").textContent = S.objects.length || "";
+  $("#c-generated").textContent = S.generated.length || "";
+  $("#c-library").textContent = S.library.objects.length || "";
+  let items = [];
+  if (S.tab === "objects") {
+    if (!S.objects.length) list.append(el("p", { class: "empty", text: "Aucun objet importé. « Nouvel objet… » pour commencer." }));
+    items = S.objects.map(o => {
+      const st = o.steps;
+      const order = ["import", "analyze", "align", "reconstruct", "optimize", "export", "publish"];
+      return { key: "o:" + o.id, title: o.name || o.id,
+        sub: `${o.photos} photo${o.photos > 1 ? "s" : ""}${o.videos ? " (vidéo)" : ""}`,
+        img: o.preview ? dataUrl(`workspace/${o.id}/export/preview.png`) : o.thumb ? thumbUrl(o.id, o.thumb, 120) : null,
+        dots: order.map(k => k === "align" && typeof st.align === "string" ? alignClass(st.align)
+          : k === "reconstruct" && st[k] === false ? "" : stepClass(st[k])) };
+    });
+  } else if (S.tab === "generated") {
+    if (!S.generated.length) list.append(el("p", { class: "empty", text: "Aucun modèle généré." }));
+    items = S.generated.map(g => ({ key: "g:" + g.path, title: g.name, sub: `${g.engine} · ${g.photos} photo${g.photos > 1 ? "s" : ""} · ${g.group}`,
+      img: g.files.preview ? dataUrl(g.files.preview) : null }));
+  } else {
+    if (!S.library.objects.length) list.append(el("p", { class: "empty", text: "La bibliothèque est vide. Un objet exporté s'y publie depuis sa fiche." }));
+    items = S.library.objects.map(o => ({ key: "l:" + o.id, title: o.name || o.id, sub: `${o.category || "sans catégorie"} · ${o.method}`,
+      img: o.files_url.preview ? dataUrl(o.files_url.preview) : null }));
+  }
+  for (const it of items) {
+    list.append(el("button", { class: "item", "aria-current": S.selected === it.key ? "true" : "false", onclick: () => select(it.key) },
+      it.img ? el("img", { src: it.img, alt: "", loading: "lazy" }) : el("span", { class: "noimg" }),
+      el("span", {}, el("div", { class: "t", text: it.title }), el("div", { class: "s", text: it.sub }),
+        it.dots ? el("div", { class: "dots" }, it.dots.map(c => el("i", { class: c }))) : null)));
+  }
+}
+
+function alignClass(a) {
+  const [r, n] = a.split("/").map(Number);
+  return r >= Math.max(5, 0.8 * n) ? "ok" : r >= 5 ? "warn" : "crit";
+}
+
+async function refreshLists() {
+  const [objects, generated, lib] = await Promise.all([api("/api/objects"), api("/api/generated"), api("/api/library")]);
+  S.objects = objects; S.generated = generated; S.library = lib;
+  renderList();
+}
+
+/* ------------------------------------------------------------------ fiche */
+function select(key) {
+  S.selected = key;
+  if (key) history.replaceState(null, "", `?t=${encodeURIComponent(TOKEN)}#${encodeURIComponent(key)}`);
+  renderList();
+  renderDetail();
+}
+
+function disposeViewer() { S.viewer?.dispose(); S.viewer = null; }
+
+function viewerBlock(models, preview, { measured, unitNote } = {}) {
+  // models: [{label, url}] ; preview: url d'image de secours
+  const box = el("div", { class: "viewer" });
+  const dims = el("div", { class: "dims" });
+  const msg = el("div", { class: "msg", text: "Chargement du modèle…" });
+  const overlay = el("div", { class: "overlay" });
+  box.append(overlay, dims, msg);
+  const fallback = () => {
+    msg.remove();
+    if (preview) box.prepend(el("img", { class: "fallback", src: preview, alt: "Aperçu du modèle" }));
+    else box.append(el("div", { class: "msg", text: "Pas d'aperçu." }));
+    dims.textContent = window.Viewer3D ? "" : "vue 3D indisponible (pas de réseau pour three.js) : aperçu fixe";
+  };
+  if (!models.length) { fallback(); return box; }
+  const start = () => {
+    if (!window.Viewer3D) return fallback();
+    disposeViewer();
+    const v = window.Viewer3D.create(box, info => {
+      const [x, y, z] = info.size;
+      const u = measured ? "m" : "u";
+      dims.textContent = `${fmt(x, 2)} × ${fmt(z, 2)} au sol, ${fmt(y, 2)} de haut (${u}) · ${fmt(info.triangles, 0)} triangles · carreau ${fmt(info.gridStep, 2)} ${u}`
+        + (unitNote ? ` · ${unitNote}` : "");
+    });
+    S.viewer = v;
+    const show = m => {
+      msg.textContent = "Chargement du modèle…"; if (!msg.isConnected) box.append(msg);
+      for (const b of overlay.children) b.setAttribute("aria-pressed", b.dataset.url === m.url ? "true" : "false");
+      v.load(m.url).then(() => msg.remove(), () => { msg.textContent = "Le modèle ne se charge pas."; });
+    };
+    for (const m of models) overlay.append(el("button", { type: "button", "data-url": m.url, onclick: () => show(m), text: m.label }));
+    show(models[0]);
+  };
+  if (window.Viewer3D) queueMicrotask(start);
+  else {
+    let done = false;
+    window.addEventListener("viewer3d-ready", () => { if (!done && box.isConnected) { done = true; start(); } }, { once: true });
+    setTimeout(() => { if (!done && box.isConnected) { done = true; fallback(); } }, 6000);
+  }
+  return box;
+}
+
+async function renderDetail() {
+  disposeViewer();
+  const d = $("#detail");
+  const key = S.selected;
+  if (!key) return d.replaceChildren(welcome());
+  try {
+    if (key.startsWith("o:")) d.replaceChildren(await objectView(key.slice(2)));
+    else if (key.startsWith("g:")) d.replaceChildren(generatedView(S.generated.find(g => g.path === key.slice(2))));
+    else d.replaceChildren(libraryView(S.library.objects.find(o => o.id === key.slice(2))));
+  } catch (e) {
+    d.replaceChildren(el("p", { class: "banner crit", text: "Lecture impossible : " + e.message }));
+  }
+}
+
+function welcome() {
+  return el("div", { class: "welcome" },
+    el("h2", { text: "Des photos d'un objet réel au modèle prêt pour Godot" }),
+    el("ol", {},
+      el("li", {}, el("b", { text: "Nouvel objet" }), " : 20 à 40 photos d'un seul objet, ou une vidéo d'un tour."),
+      el("li", {}, el("b", { text: "Analyse" }), " : flou, surexposition, doublons ; une photo inutilisable est écartée."),
+      el("li", {}, el("b", { text: "Alignement" }), " : vérifie en quelques minutes que les photos se raccordent."),
+      el("li", {}, el("b", { text: "Reconstruction" }), " : maillage texturé, sol retiré (le plus long)."),
+      el("li", {}, el("b", { text: "Finition" }), " : taille réelle si tu donnes une dimension, version jeu allégée."),
+      el("li", {}, el("b", { text: "Export et publication" }), " : contrôle par Godot, puis ajout à la bibliothèque.")),
+    el("p", { class: "muted", text: "Avec une ou deux photos seulement, « Générer » produit un modèle par IA : utile comme décor, mais sa géométrie est inventée." }),
+    S.machine && !S.machine.mounted ? el("p", { class: "banner crit" }, "Le disque de données n'est pas monté. Dans un terminal : ", el("code", { text: "udisksctl mount -b /dev/sda1" })) : null);
+}
+
+function runForm(fields, button, onRun) {
+  const f = el("form", { onsubmit: e => { e.preventDefault(); onRun(f); } }, fields, el("button", { class: button.primary ? "primary" : "", text: button.text, disabled: button.disabled || busy() }));
+  return f;
+}
+const busy = () => !!(S.job && S.job.status === "running");
+const val = (f, name) => f.elements[name]?.type === "checkbox" ? f.elements[name].checked : f.elements[name]?.value;
+
+async function objectView(id) {
+  const o = await api(`/api/objects/${encodeURIComponent(id)}`);
+  const s = o.summary, st = s.steps, a = o.analysis, al = o.alignment;
+  const wrap = el("div");
+  wrap.append(el("div", { class: "title-row" }, el("h2", { text: s.name || id }), s.name ? el("code", { text: id }) : null,
+    el("span", { class: "pill acc", text: "photogrammétrie" }),
+    o.published ? el("span", { class: "pill ok", text: "publié" }) : null));
+
+  // Avertissements de lot
+  if (al && al.ok && al.registered < 5) {
+    wrap.append(el("div", { class: "banner crit" }, el("b", { text: `${al.registered} photos sur ${al.images} se raccordent.` }),
+      " Il faut au moins 5 photos alignées pour reconstruire. Ce lot ne donnera pas de modèle mesuré : il faut 20 à 40 photos du même objet, chacune recouvrant largement la précédente (10 à 20° entre deux photos)."));
+  } else if (al && al.ok && al.groups.length > 1) {
+    wrap.append(el("div", { class: "banner warn", text: `Les photos forment ${al.groups.length} groupes séparés (${al.groups.join(", ")} photos) : seul le plus grand sera reconstruit. Il manque des photos de transition entre eux.` }));
+  }
+
+  const left = el("div"), right = el("div");
+  wrap.append(el("div", { class: "grid2" }, left, right));
+
+  // Visionneuse
+  const models = [];
+  if (o.files.game) models.push({ label: "Version jeu", url: dataUrl(`workspace/${id}/export/model_game.glb`) });
+  if (o.files.high) models.push({ label: "Complet", url: dataUrl(`workspace/${id}/export/model_high.glb`) });
+  const scaleKnown = o.optimize?.scale?.known;
+  if (models.length || o.files.preview) {
+    left.append(viewerBlock(models, o.files.preview ? dataUrl(`workspace/${id}/export/preview.png`) : null,
+      { measured: scaleKnown, unitNote: scaleKnown ? null : "échelle inconnue : donner une dimension à la finition" }));
+  }
+
+  // Photos
+  const photosCard = el("div", { class: "card" }, el("h3", { text: `Photos (${o.photos.length})` }));
+  if (a.messages?.length) photosCard.append(el("ul", { class: "msgs" }, a.messages.map(m => el("li", { class: m.level, text: m.text }))));
+  photosCard.append(el("p", { class: "legend" }, "Cadre rouge : écartée par l'analyse ; orange : à surveiller. ",
+    al?.ok ? "Pastille : groupe d'alignement (« × » : ne se raccorde à aucune autre)." : "", " Chiffre : flou mesuré, en pixels."));
+  const grid = el("div", { class: "photos" });
+  for (const p of o.photos) {
+    const cls = p.verdict === "écartée" ? "out" : p.verdict === "à surveiller" ? "watch" : "";
+    const b = el("button", { class: "ph " + cls, type: "button", title: [p.name, p.verdict, ...(p.issues || [])].filter(Boolean).join(" — "),
+      onclick: () => openPhoto(id, p) },
+      el("img", { src: thumbUrl(id, p.name), alt: p.name, loading: "lazy" }),
+      p.blur_px != null ? el("span", { class: "tag", text: fmt(p.blur_px, 2) + " px" }) : null,
+      al?.ok ? el("span", { class: "grp " + (p.group ? "" : "none"), text: p.group || "×" }) : null);
+    grid.append(b);
+  }
+  photosCard.append(grid);
+  left.append(photosCard);
+
+  // Étapes
+  const steps = el("ol", { class: "steps" });
+  const step = (n, title, state, info, form, next) => steps.append(el("li", { class: `step ${state} ${next ? "next" : ""}` },
+    el("span", { class: "n", text: state === "ok" ? "✓" : n }),
+    el("div", {}, el("div", { class: "head" }, el("b", { text: title })), info ? el("div", { class: "info" }, info) : null, form)));
+  const tooFew = al && al.ok && al.registered < 5;
+  const nextKey = !st.analyze ? "analyze" : st.reconstruct !== true ? (tooFew ? null : al ? "reconstruct" : "align") : !st.optimize ? "optimize"
+    : !st.export ? "export" : !st.publish ? "publish" : null;
+
+  step(1, "Import", "ok", `${o.photos.length} photo(s)${o.videos.length ? `, tirées de ${o.videos.length} vidéo(s)` : ""}`);
+
+  step(2, "Analyse des photos", stepClass(st.analyze),
+    a.verdict ? `verdict ${a.verdict} · ${a.usable} utilisable(s) sur ${a.count} · flou médian ${fmt(a.median_blur_px, 2)} px${a.single_camera === false ? " · plusieurs appareils" : ""}` : "pas encore faite",
+    runForm([], { text: a.verdict ? "Refaire l'analyse" : "Analyser", primary: nextKey === "analyze" }, () => launch({ kind: "analyze", id })),
+    nextKey === "analyze");
+
+  step(3, "Alignement", al ? (al.ok ? alignClass(`${al.registered}/${al.images}`) : "crit") : "",
+    al ? (al.ok ? `${al.registered} photo(s) alignée(s) sur ${al.images}, ${al.groups.length} groupe(s) · erreur ${fmt(al.error_px, 2)} px · ${fmt(al.seconds, 0)} s` : "échec de l'alignement")
+       : "vérifie que les photos se raccordent, avant le long calcul",
+    runForm([el("label", {}, el("input", { type: "checkbox", name: "restart" }), "repartir de zéro")],
+      { text: "Vérifier l'alignement", primary: nextKey === "align", disabled: !st.analyze || st.analyze === "bloquant" },
+      f => launch({ kind: "reconstruct", id, options: { align_only: true, restart: val(f, "restart") } })),
+    nextKey === "align");
+
+  step(4, "Reconstruction", st.reconstruct ? "ok" : "",
+    st.reconstruct ? `faite en ${fmt(o.reconstruct.seconds / 60, 0)} min${o.coverage ? ` · plus grand angle non photographié ${fmt(o.coverage.largest_azimuth_gap_deg, 0)}°` : ""}`
+      : "maillage dense, retrait du sol, texture · plusieurs minutes à plus d'une heure",
+    runForm([
+      el("label", {}, el("input", { type: "checkbox", name: "refine" }), "affinage (long)"),
+      el("label", {}, el("input", { type: "checkbox", name: "keep_ground" }), "garder le sol"),
+      el("label", {}, el("input", { type: "checkbox", name: "all_photos" }), "photos écartées aussi"),
+      el("label", {}, el("input", { type: "checkbox", name: "restart" }), "repartir de zéro"),
+      st.analyze === "bloquant" ? el("label", {}, el("input", { type: "checkbox", name: "force" }), "passer outre l'analyse") : null],
+      { text: st.reconstruct ? "Refaire" : "Reconstruire", primary: nextKey === "reconstruct", disabled: !st.analyze },
+      f => launch({ kind: "reconstruct", id, options: { refine: val(f, "refine"), keep_ground: val(f, "keep_ground"),
+        all_photos: val(f, "all_photos"), restart: val(f, "restart"), force: val(f, "force") } })),
+    nextKey === "reconstruct");
+
+  const sc = o.optimize?.scale;
+  step(5, "Finition", stepClass(st.optimize),
+    o.optimize ? `${fmt(o.optimize.triangles[0], 0)} → ${fmt(o.optimize.triangles[1], 0)} triangles (jeu) · ${sc?.known ? `échelle réelle (${sc.basis} = ${sc.metres} m)` : "échelle inconnue"}`
+      : "nettoyage, mise à l'échelle, version jeu allégée, aperçu",
+    runForm([
+      el("label", {}, "Hauteur réelle", el("input", { type: "number", name: "height", step: "0.001", min: "0.001", placeholder: "m" })),
+      el("label", {}, "ou plus grande dimension", el("input", { type: "number", name: "longest", step: "0.001", min: "0.001", placeholder: "m" })),
+      el("label", {}, "Triangles (jeu)", el("input", { type: "number", name: "game_triangles", value: "5000", min: "200", step: "100" })),
+      el("label", {}, "Texture (jeu)", el("select", { name: "game_texture" }, ["512", "1024", "2048"].map(v => el("option", { value: v, selected: v === "1024", text: v + " px" }))))],
+      { text: st.optimize ? "Refaire la finition" : "Lancer la finition", primary: nextKey === "optimize", disabled: !st.reconstruct },
+      f => {
+        if (val(f, "height") && val(f, "longest")) return toast("Donner la hauteur ou la plus grande dimension, pas les deux.");
+        launch({ kind: "optimize", id, options: { height: val(f, "height"), longest: val(f, "longest"),
+          game_triangles: val(f, "game_triangles"), game_texture: val(f, "game_texture") } });
+      }),
+    nextKey === "optimize");
+
+  step(6, "Export", stepClass(st.export),
+    o.export ? `${o.export.godot?.game_loads ? "Godot charge le modèle" : "Godot ne charge pas le modèle"} · ${o.export.unit === "m" ? "en mètres" : "unités de reconstruction"}` : "contrôle dans Godot, fiche metadata.json",
+    runForm([el("label", {}, "Nom lisible", el("input", { type: "text", name: "name", value: o.export?.name || "", size: 22 }))],
+      { text: st.export ? "Refaire l'export" : "Exporter", primary: nextKey === "export", disabled: !st.optimize },
+      f => launch({ kind: "export", id, options: { name: val(f, "name") } })),
+    nextKey === "export");
+
+  step(7, "Publication", st.publish ? "ok" : "",
+    o.published ? `dans la bibliothèque depuis le ${o.published.published || o.published.created}` : "ajout à la bibliothèque générique, indépendante des jeux",
+    runForm([
+      el("label", {}, "Catégorie", el("input", { type: "text", name: "category", size: 14, value: o.published?.category || "", placeholder: "ex. mobilier" })),
+      st.publish ? el("label", {}, el("input", { type: "checkbox", name: "replace", checked: true }), "remplacer la version publiée") : null],
+      { text: st.publish ? "Republier" : "Publier", primary: nextKey === "publish", disabled: !st.export },
+      f => launch({ kind: "publish", id, options: { category: val(f, "category"), replace: val(f, "replace") } })),
+    nextKey === "publish");
+
+  right.append(el("div", { class: "card" }, el("h3", { text: "Étapes" }), steps));
+  if (o.export) right.append(metaCard(o.export));
+  return wrap;
+}
+
+function metaCard(m) {
+  const q = m.quality || {};
+  return el("div", { class: "card" }, el("h3", { text: "Fiche du modèle" }), el("dl", { class: "kv" },
+    el("dt", { text: "Méthode" }), el("dd", { text: `${m.method}${m.measured ? ", mesuré" : ", non mesuré"}` }),
+    el("dt", { text: "Taille" }), el("dd", { text: m.size ? `${fmt(m.size.x, 3)} × ${fmt(m.size.y, 3)} × ${fmt(m.size.z, 3)} ${m.unit}` : "—" }),
+    el("dt", { text: "Échelle" }), el("dd", { text: m.scale?.known ? `${m.scale.basis} = ${m.scale.metres} m` : "inconnue" }),
+    el("dt", { text: "Triangles" }), el("dd", { text: m.triangles ? `${fmt(m.triangles.high, 0)} (complet), ${fmt(m.triangles.game, 0)} (jeu)` : "—" }),
+    el("dt", { text: "Fichiers" }), el("dd", { text: m.bytes ? `${bytes(m.bytes.high)} + ${bytes(m.bytes.game)}` : "—" }),
+    el("dt", { text: "Photos" }), el("dd", { text: m.photos ? `${m.photos.used} utilisées, ${m.photos.aligned} alignées sur ${m.photos.imported}` : "—" }),
+    el("dt", { text: "Reprojection" }), el("dd", { text: q.reprojection_error_px != null ? fmt(q.reprojection_error_px, 2) + " px" : "—" }),
+    el("dt", { text: "Angle manquant" }), el("dd", { text: q.largest_azimuth_gap_deg != null ? fmt(q.largest_azimuth_gap_deg, 0) + "°" : "—" }),
+    el("dt", { text: "Chaîne" }), el("dd", { class: "mono", text: Object.values(m.pipeline || {}).join(" · ") })));
+}
+
+function generatedView(g) {
+  if (!g) return el("p", { class: "empty", text: "Modèle introuvable." });
+  const models = [];
+  if (g.files.game) models.push({ label: "Version jeu", url: dataUrl(g.files.game) });
+  if (g.files.high) models.push({ label: "Complet", url: dataUrl(g.files.high) });
+  return el("div", {},
+    el("div", { class: "title-row" }, el("h2", { text: g.name }), el("span", { class: "pill gen", text: "généré par IA" }), el("code", { text: g.path })),
+    el("p", { class: "banner gen" }, el("b", { text: "Modèle généré par IA, non mesuré. " }), g.warning || ""),
+    el("div", { class: "grid2" },
+      el("div", {}, viewerBlock(models, g.files.preview ? dataUrl(g.files.preview) : null, { unitNote: "échelle inconnue" })),
+      el("div", {},
+        el("div", { class: "card" }, el("h3", { text: "Génération" }), el("dl", { class: "kv" },
+          el("dt", { text: "Moteur" }), el("dd", { text: g.engine }),
+          el("dt", { text: "Photos" }), el("dd", { text: `${g.photos}${g.azimuths?.length > 1 ? ` (angles ${g.azimuths.map(x => fmt(x, 0) + "°").join(", ")})` : ""}` }),
+          el("dt", { text: "Durée" }), el("dd", { text: g.seconds ? `${fmt(g.seconds / 60, 1)} min` : "—" }),
+          el("dt", { text: "Triangles" }), el("dd", { text: g.triangles ? `${fmt(g.triangles.high, 0)} (complet), ${fmt(g.triangles.game, 0)} (jeu)` : "—" }),
+          el("dt", { text: "Créé" }), el("dd", { text: g.created || "—" }))),
+        el("div", { class: "card" }, el("h3", { text: "Photos détourées données au moteur" }),
+          el("div", { class: "inputs" }, g.inputs.map(p => el("img", { src: dataUrl(p), alt: "", loading: "lazy" })))))));
+}
+
+function libraryView(o) {
+  if (!o) return el("p", { class: "empty", text: "Objet introuvable." });
+  const models = [];
+  if (o.files_url.game) models.push({ label: "Version jeu", url: dataUrl(o.files_url.game) });
+  if (o.files_url.high) models.push({ label: "Complet", url: dataUrl(o.files_url.high) });
+  return el("div", {},
+    el("div", { class: "title-row" }, el("h2", { text: o.name || o.id }), el("code", { text: o.id }),
+      el("span", { class: "pill " + (o.measured ? "ok" : "gen"), text: o.measured ? "mesuré" : "non mesuré" }),
+      o.category ? el("span", { class: "pill", text: o.category }) : null),
+    el("div", { class: "grid2" },
+      el("div", {}, viewerBlock(models, o.files_url.preview ? dataUrl(o.files_url.preview) : null, { measured: o.scale_known })),
+      el("div", { class: "card" }, el("h3", { text: "Dans la bibliothèque" }), el("dl", { class: "kv" },
+        el("dt", { text: "Méthode" }), el("dd", { text: o.method }),
+        el("dt", { text: "Taille" }), el("dd", { text: o.size ? `${fmt(o.size.x, 3)} × ${fmt(o.size.y, 3)} × ${fmt(o.size.z, 3)} ${o.unit}` : "—" }),
+        el("dt", { text: "Triangles (jeu)" }), el("dd", { text: fmt(o.triangles_game, 0) }),
+        el("dt", { text: "Publié" }), el("dd", { text: o.published }),
+        el("dt", { text: "Dossier" }), el("dd", { class: "mono", text: `library/${o.path}` })))));
+}
+
+function openPhoto(id, p) {
+  $("#lb-img").src = thumbUrl(id, p.name, 1400);
+  $("#lb-cap").textContent = [p.name, p.taken, p.verdict, p.blur_px != null ? `flou ${fmt(p.blur_px, 2)} px` : null,
+    ...(p.issues || []), p.origin ? `vidéo ${p.origin.video} à ${fmt(p.origin.time_s, 1)} s` : null].filter(Boolean).join(" · ");
+  $("#dlg-photo").showModal();
+}
+
+/* ------------------------------------------------------------------ calculs */
+function toast(text) { alert(text); }
+
+async function launch(body, onEnd) {
+  try {
+    const { job } = await api("/api/jobs", body);
+    S.job = job; S.logN = job.n; S.logOffset = 0; S.onJobEnd = onEnd || null;
+    $("#log").textContent = "";
+    $("#console").classList.remove("collapsed");
+    $("#btn-log").textContent = "Masquer la sortie";
+    renderJob();
+    renderDetail();
+    pollLog();
+  } catch (e) { toast(e.message); }
+}
+
+function renderJob() {
+  const j = S.job, box = $("#job-state");
+  box.replaceChildren();
+  $("#btn-stop").classList.toggle("hidden", !(j && j.status === "running"));
+  if (!j) { box.append(el("span", { class: "muted", text: "Aucun calcul en cours." })); return; }
+  const states = { running: "en cours", ok: "terminé", failed: "échec", stopped: "arrêté" };
+  const cls = { running: "acc", ok: "ok", failed: "crit", stopped: "warn" }[j.status];
+  if (j.status === "running") box.append(el("span", { class: "spinner", "aria-hidden": "true" }), " ");
+  box.append(el("span", { class: "label", text: j.label }), " ", el("span", { class: "pill " + cls, text: states[j.status] + (j.returncode ? ` (code ${j.returncode})` : "") }),
+    " ", el("span", { class: "muted", text: `depuis ${j.started.slice(11)}${j.finished ? `, fini à ${j.finished.slice(11)}` : ""}` }));
+}
+
+let logTimer = null;
+async function pollLog() {
+  clearTimeout(logTimer);
+  if (S.logN == null) return;
+  try {
+    const r = await api(`/api/log?n=${S.logN}&from=${S.logOffset}`);
+    if (r.text) {
+      const log = $("#log"), atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 30;
+      log.append(r.text);
+      if (atEnd) log.scrollTop = log.scrollHeight;
+    }
+    S.logOffset = r.offset;
+    const was = S.job?.status;
+    S.job = r.job;
+    renderJob();
+    if (r.job.status !== "running") {
+      if (was === "running" || was == null) await jobEnded(r.job);
+      return;
+    }
+  } catch (e) { /* serveur relancé : on réessaie */ }
+  logTimer = setTimeout(pollLog, 1000);
+}
+
+async function jobEnded(job) {
+  await refreshLists();
+  if (job.kind === "generate" && job.status === "ok") { S.tab = "generated"; setTab("generated"); select("g:" + "workspace/generatif/" + job.target); }
+  else if (job.kind === "import" && job.status === "ok" && job.target) { setTab("objects"); select("o:" + job.target); }
+  else renderDetail();
+  const next = S.onJobEnd; S.onJobEnd = null;
+  if (next && job.status === "ok") next(job);
+}
+
+async function pollState() {
+  try {
+    const r = await api("/api/state");
+    S.machine = r.machine; S.dataRoot = r.machine.data_root;
+    chips(r.machine);
+    if (r.job && (!S.job || r.job.n !== S.job.n)) {
+      // calcul en cours retrouvé après un rechargement de la page
+      S.job = r.job; S.logN = r.job.n; S.logOffset = 0; $("#log").textContent = ""; renderJob(); pollLog();
+    }
+  } catch (e) {
+    $("#chips").replaceChildren(el("span", { class: "chip crit" }, "Serveur", el("b", { text: "injoignable" })));
+  }
+  setTimeout(pollState, 4000);
+}
+
+/* ------------------------------------------------------------------ sélecteur de fichiers */
+function fileBrowser(root, { accept, max, onChange }) {
+  const chosen = new Map(); // path -> type
+  let current = null;
+  const bar = el("div", { class: "bar" }), places = el("div", { class: "places" }), list = el("ul");
+  const pathEl = el("span", { class: "path" });
+  const upBtn = el("button", { type: "button", text: "↑ Dossier parent" });
+  const takeDir = accept.includes("dir") ? el("button", { type: "button", class: "primary", text: "Prendre ce dossier entier" }) : null;
+  bar.append(...[upBtn, pathEl, takeDir].filter(Boolean));
+  root.replaceChildren(el("div", { class: "bar" }, places), bar, list);
+
+  async function go(path) {
+    const r = await api(`/api/browse?path=${encodeURIComponent(path || "")}`);
+    current = r;
+    pathEl.textContent = "\u200E" + r.path + "\u200E"; pathEl.title = r.path;   // marques LTR : la barre reste à sa place malgré direction: rtl
+    upBtn.disabled = !r.parent;
+    upBtn.onclick = () => go(r.parent);
+    places.replaceChildren(...r.places.map(p => el("button", { type: "button", text: p.label, onclick: () => go(p.path) })));
+    list.replaceChildren();
+    if (r.error) list.append(el("li", { class: "muted", text: r.error }));
+    const files = r.entries.filter(e => e.type !== "dir");
+    const counts = { photo: files.filter(e => e.type === "photo").length, video: files.filter(e => e.type === "video").length };
+    if (takeDir) { takeDir.disabled = !counts.photo; takeDir.textContent = counts.photo ? `Prendre ce dossier (${counts.photo} photos)` : "Prendre ce dossier"; }
+    for (const e of r.entries) {
+      const full = r.path.replace(/\/$/, "") + "/" + e.name;
+      if (e.type === "dir") {
+        list.append(el("li", { class: "dir" }, el("span", { text: "📁", "aria-hidden": "true" }),
+          el("span", { class: "nm", text: e.name, role: "button", tabindex: "0", onclick: () => go(full), onkeydown: ev => { if (ev.key === "Enter") go(full); } })));
+      } else if (accept.includes(e.type)) {
+        const cb = el("input", { type: "checkbox", checked: chosen.has(full) });
+        cb.addEventListener("change", () => {
+          if (cb.checked) {
+            if (max && chosen.size >= max) { cb.checked = false; return toast(`${max} au plus.`); }
+            chosen.set(full, e.type);
+          } else chosen.delete(full);
+          onChange(chosen);
+        });
+        list.append(el("li", {}, cb, e.type === "photo" ? el("img", { src: fileThumb(full), alt: "", loading: "lazy" }) : el("span", { text: "🎞", "aria-hidden": "true" }),
+          el("span", { class: "nm", text: e.name, onclick: () => cb.click() }), el("span", { class: "sz", text: bytes(e.bytes) })));
+      }
+    }
+    if (!r.entries.length) list.append(el("li", { class: "muted", text: "Dossier vide." }));
+  }
+  if (takeDir) takeDir.onclick = () => { chosen.clear(); chosen.set(current.path, "dir"); onChange(chosen); };
+  return { go, chosen, reset() { chosen.clear(); onChange(chosen); } };
+}
+
+/* Nouvel objet */
+const newDlg = $("#dlg-new");
+const newBr = fileBrowser($("#br-new"), { accept: ["dir", "photo", "video"], onChange: updateNew });
+function updateNew(chosen) {
+  const items = [...chosen.entries()];
+  const p = $("#new-chosen");
+  if (!items.length) p.textContent = "Rien de choisi : cocher des photos ou une vidéo, ou prendre un dossier entier.";
+  else {
+    const dirs = items.filter(([, t]) => t === "dir"), vids = items.filter(([, t]) => t === "video"), photos = items.filter(([, t]) => t === "photo");
+    p.textContent = "Choisi : " + [dirs.length ? `le dossier ${dirs[0][0]}` : null, photos.length ? `${photos.length} photo(s)` : null,
+      vids.length ? `${vids.length} vidéo(s)` : null].filter(Boolean).join(", ");
+    const first = items[0][0].split("/").filter(Boolean);
+    const guess = dirs.length ? first.at(-1) : vids.length ? first.at(-1).replace(/\.[^.]+$/, "") : first.at(-2);
+    if (!$("#new-id").dataset.touched) $("#new-id").value = slug(guess || "");
+  }
+  $("#new-go").disabled = !items.length || !$("#new-id").value;
+  $("#new-hint").textContent = S.objects.some(o => o.id === $("#new-id").value) ? "Cet objet existe : les photos s'y ajoutent (sans doublon)." : "";
+}
+$("#new-id").addEventListener("input", e => { e.target.dataset.touched = "1"; updateNew(newBr.chosen); });
+$("#btn-new").onclick = async () => {
+  delete $("#new-id").dataset.touched; $("#new-id").value = ""; newBr.reset();
+  newDlg.showModal();
+  await newBr.go(localStorage.getItem("chantrea.lastdir") || "");
+};
+newDlg.addEventListener("close", () => {
+  if (newDlg.returnValue !== "go") return;
+  const sources = [...newBr.chosen.keys()];
+  const id = slug($("#new-id").value);
+  const analyzeAfter = $("#new-analyze").checked;
+  const first = sources[0];
+  localStorage.setItem("chantrea.lastdir", newBr.chosen.get(first) === "dir" ? first.replace(/\/[^/]+\/?$/, "") : first.replace(/\/[^/]+$/, ""));
+  launch({ kind: "import", id, sources, options: { frames: $("#new-frames").value } },
+    analyzeAfter ? () => launch({ kind: "analyze", id }) : null);
+});
+
+/* Génération */
+const genDlg = $("#dlg-gen");
+const genBr = fileBrowser($("#br-gen"), { accept: ["photo"], max: 2, onChange: updateGen });
+function updateGen(chosen) {
+  const items = [...chosen.keys()];
+  $("#gen-chosen").textContent = items.length ? items.map((p, i) => `Photo ${i + 1} : ${p.split("/").pop()}`).join(" · ") : "Choisir une ou deux photos (cocher).";
+  $("#gen-angle-wrap").classList.toggle("hidden", items.length !== 2);
+  if (!$("#gen-name").dataset.touched) $("#gen-name").value = items.length ? slug(items[0].split("/").pop().replace(/\.[^.]+$/, "")) + (items.length === 2 ? "-2vues" : "") : "";
+  const heic = items.some(p => /\.(heic|heif)$/i.test(p));
+  $("#gen-hint").textContent = heic ? "HEIC non lu par le moteur." : !S.machine?.generative_env ? "Environnement génératif absent." : "";
+  $("#gen-go").disabled = !items.length || heic || !$("#gen-name").value || !S.machine?.generative_env;
+}
+$("#gen-name").addEventListener("input", e => { e.target.dataset.touched = "1"; updateGen(genBr.chosen); });
+$("#btn-gen").onclick = async () => {
+  delete $("#gen-name").dataset.touched; genBr.reset();
+  genDlg.showModal();
+  await genBr.go(localStorage.getItem("chantrea.genlastdir") || "");
+};
+genDlg.addEventListener("close", () => {
+  if (genDlg.returnValue !== "go") return;
+  const photos = [...genBr.chosen.keys()];
+  localStorage.setItem("chantrea.genlastdir", photos[0].replace(/\/[^/]+$/, ""));
+  launch({ kind: "generate", name: slug($("#gen-name").value), photos,
+    options: { engine: $("#gen-engine").value, angle2: photos.length === 2 ? $("#gen-angle").value : null } });
+});
+
+/* ------------------------------------------------------------------ divers */
+function setTab(tab) {
+  S.tab = tab;
+  for (const b of document.querySelectorAll(".tabs button")) b.setAttribute("aria-selected", b.dataset.tab === tab ? "true" : "false");
+  renderList();
+}
+for (const b of document.querySelectorAll(".tabs button")) b.onclick = () => setTab(b.dataset.tab);
+$("#btn-log").onclick = () => {
+  const c = $("#console"); c.classList.toggle("collapsed");
+  $("#btn-log").textContent = c.classList.contains("collapsed") ? "Afficher la sortie" : "Masquer la sortie";
+};
+$("#btn-stop").onclick = async () => {
+  if (!confirm("Arrêter le calcul en cours ? Il s'interrompt comme avec Ctrl+C ; une étape lourde devra être relancée.")) return;
+  try { await api("/api/jobs/stop", {}); } catch (e) { toast(e.message); }
+};
+
+(async function init() {
+  if (!TOKEN) { document.body.replaceChildren(el("p", { class: "banner crit", style: "margin:20px", text: "Ouvrir l'interface avec ./chantrea-3d-gui" })); return; }
+  pollState();
+  try { await refreshLists(); } catch (e) { $("#detail").replaceChildren(el("p", { class: "banner crit", text: e.message })); return; }
+  const key = decodeURIComponent(location.hash.slice(1));
+  if (key) { setTab({ o: "objects", g: "generated", l: "library" }[key[0]] || "objects"); select(key); }
+  else renderDetail();
+})();
+</script>
+</body>
+</html>

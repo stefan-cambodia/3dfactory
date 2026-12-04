@@ -4,6 +4,57 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-04, 19 h 30 à 19 h 45 — Interface graphique
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+Demande reçue : « travaille sur le graphical user interface ». Il n'en existait aucune. Modèle suivi : l'éditeur de circuits (une page en un seul fichier, ouverte dans Chrome en mode application, avec un petit relais Python local).
+
+| Fichier | Rôle |
+|---|---|
+| `gui/server.py` (nouveau) | serveur local, bibliothèque standard de Python, lancé avec `.venv`. N'écoute que sur 127.0.0.1 et vérifie le nom d'hôte ; jeton tiré au démarrage, exigé à chaque requête. Lit l'état des objets, des modèles générés et de la bibliothèque. Lance les commandes existantes, une à la fois, d'après une liste fermée d'options, sans shell. Sortie écrite dans `logs/gui/` sur KODAK. Bouton d'arrêt : Ctrl+C envoyé au calcul, puis arrêt forcé au bout de 20 s. Sélecteur de fichiers limité au dossier personnel, aux disques montés et au disque de données. Vignettes JPEG sans métadonnées (ni GPS ni date), gardées dans `cache/gui_thumbs/`. |
+| `gui/index.html` (nouveau) | la page. Barre de l'état de la machine. Trois listes : objets, modèles générés, bibliothèque. Fiche d'un objet : photos avec flou et groupe d'alignement, sept étapes avec leurs options et l'étape suivante mise en avant, visionneuse 3D (version jeu ou complète, grille au sol, dimensions). Fenêtres « Nouvel objet » (photos, dossier ou vidéo, puis analyse) et « Générer » (une ou deux photos, moteur, angle de la deuxième). Console du calcul en direct. Les modèles générés portent un bandeau « non mesuré ». |
+| `chantrea-3d-gui` (nouveau) | lanceur : démarre le serveur s'il ne tourne pas, ouvre la fenêtre ; `--stop`, `--url`. |
+| `tests/test_gui.py` (nouveau) | 5 tests : jeton et hôte, fichiers confinés au disque de données, groupes d'alignement des photos HEIC, demandes refusées, un calcul à la fois et arrêt. Suite complète : 48 réussis, 1 sauté. |
+| `README.md` | section « Interface graphique ». |
+
+La vue 3D charge three.js 0.170 depuis le CDN jsDelivr, comme l'éditeur de circuits charge Leaflet. C'est une requête réseau du navigateur, sans installation. Sans réseau, la page montre l'aperçu fixe.
+
+Défauts trouvés en essayant, et corrigés :
+
+- **Le bouton « Arrêter » était sans effet.** Le serveur lancé en arrière-plan ignore Ctrl+C, et ses calculs héritaient de ce réglage. Le serveur rétablit maintenant le comportement normal au démarrage. Un test le garde.
+- Les photos HEIC paraissaient hors de tout groupe d'alignement : l'alignement nomme les copies JPEG. Le rapprochement se fait maintenant par le nom sans extension.
+- Sur le lot du parc, « Reconstruire » était proposé comme étape suivante alors que seules 4 photos se raccordent. Il ne l'est plus, et un bandeau l'explique.
+
+Vérifié :
+
+- par l'API sur les vraies données : 1 objet, 7 modèles générés, vignette HEIC en 0,9 s, refus sans jeton, avec un autre hôte ou avec un chemin qui sort du dossier ;
+- import puis analyse lancés depuis l'interface sur 10 vues de synthèse, dans un dossier d'essai ;
+- calcul refusé quand un autre tourne ; arrêt effectif ;
+- rendus de la page et des deux fenêtres dans un Chrome sans interface ; modèle généré affiché en 3D ;
+- lanceur : démarrage, réutilisation du serveur déjà lancé, arrêt.
+
+Non vérifié : la fenêtre réelle sur ton bureau (je ne l'ai pas ouverte), et un calcul lourd lancé depuis l'interface (batterie à 23 % à 19 h 43).
+
+Effets de bord :
+
+- sur KODAK, `workspace/_essai_gui/` (22 Mo, dossier d'essai) et `cache/gui_thumbs/` (6 Mo) ;
+- sur le disque interne, `~/.local/state/chantrea-3d-factory/gui-server.log`, la sortie du serveur quand il est lancé par le lanceur ;
+- dans le dossier temporaire de session, un profil Chrome pour les rendus.
+
+### Entrée dans le menu des applications (19 h 50, à la demande)
+
+`./chantrea-3d-gui --install` (option ajoutée au lanceur, avec `--uninstall` qui retire exactement ces deux fichiers) a écrit :
+
+- `~/.local/share/applications/chantrea-3d-factory.desktop`, entrée « Chantrea 3D Factory » (catégorie Graphisme), qui lance `chantrea-3d-gui` depuis le dossier du projet ; validée par `desktop-file-validate` ;
+- `~/.local/share/icons/hicolor/scalable/apps/chantrea-3d-factory.svg`, l'icône.
+
+Puis `update-desktop-database` sur ce dossier et `kbuildsycoca6`, qui rafraîchit le cache du menu de KDE dans `~/.cache`. Contrairement à l'éditeur de circuits, rien n'est copié : l'entrée dépend du dossier du projet et de son environnement `.venv`. Si le projet change de dossier, relancer `--install`.
+
+Ensuite, à la demande : commit et push sur `main`.
+
+---
+
 ## 2026-12-04, 18 h 00 à 19 h 30 — Premières vraies photos : un tour du parc, pas d'un objet
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : aucune** (hors un dossier d'attente de la commande, que celle-ci crée et retire elle-même).
