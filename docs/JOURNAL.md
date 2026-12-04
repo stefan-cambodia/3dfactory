@@ -57,7 +57,7 @@ Essai rangé dans `workspace/_essai_generatif_trellis_vue135/` sur KODAK (67 Mo)
 
 ### Dépôt git
 
-À la demande, vers 16 h 20 : branche `commande-chantrea-3d` créée à partir de `main`, trois commits (`d9c062a` TripoSR et mesure des modèles générés, `e5912f0` commande `chantrea-3d`, `8d53b57` TRELLIS.2), poussée sur GitHub. `main` n'est pas modifiée. Contrôle avant envoi : ni adresse, ni chemin personnel, ni contenu de la médiathèque dans ce qui part.
+À la demande, vers 16 h 20 : branche `commande-chantrea-3d` créée à partir de `main`, trois commits (`d9c062a` TripoSR et mesure des modèles générés, `e5912f0` commande `chantrea-3d`, `8d53b57` TRELLIS.2), poussée sur GitHub. Contrôle avant envoi : ni adresse, ni chemin personnel, ni contenu de la médiathèque dans ce qui part. Puis, à la demande (« fusion »), branche fusionnée dans `main` en avance rapide et `main` poussée ; la branche est laissée en place.
 
 ---
 

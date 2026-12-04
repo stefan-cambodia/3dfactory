@@ -216,7 +216,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <p class="eyebrow">Suivi du projet</p>
   <h1>Chantrea 3D Factory</h1>
   <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
-  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 16 h 20</b>. Étape en cours : <b id="etape">phase 4 ; la commande <code>chantrea-3d</code> est validée sur synthèse ; TRELLIS.2 tourne sur la carte Intel, mais pose son modèle de travers</b>.</p>
+  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 16 h 25</b>. Étape en cours : <b id="etape">phase 4 ; la commande <code>chantrea-3d</code> est validée sur synthèse ; TRELLIS.2 tourne sur la carte Intel, mais pose son modèle de travers</b>.</p>
 </header>
 
 <section id="phases" aria-label="Phases">
@@ -243,7 +243,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
         <li>Garde-fous avant chaque étape lourde : disque monté, espace, mémoire, batterie, un seul calcul à la fois. Ils ont arrêté un lancement aujourd'hui, faute de mémoire.</li>
         <li><b>TripoSR fonctionne de bout en bout</b> sur la carte Intel : une photo → modèle texturé accepté par Godot, en 3 à 4 min, 2,5 Gio de mémoire au plus. Fidélité mesurée sur synthèse : 5 cm d'écart médian sur un objet de 2,65 m avec une vue en biais, 14 cm avec une vue de face, qui cache la profondeur. La photogrammétrie fait 50 à 70 fois mieux.</li>
         <li><b>Modélisation à partir d'une ou deux photos, en place sauf les poids</b> : commande <code>tools/generate_from_photos.py</code>, deux moteurs (TRELLIS.2 pour 1 ou 2 photos fusionnées, TripoSR pour 1 photo), détourage automatique, même finition Blender et même contrôle Godot. Chaque sortie est marquée « générée, non mesurée ».</li>
-        <li>Projet sur GitHub, dépôt public <code>stefan-cambodia/3dfactory</code>, sans environnements ni poids.</li>
+        <li>Projet sur GitHub, dépôt public <code>stefan-cambodia/3dfactory</code>, sans environnements ni poids. Le travail du 4 décembre y est, sur <code>main</code>.</li>
         <li><b>Chaîne complète validée sur 24 images de synthèse</b> : alignement, maillage texturé, finition Blender, deux GLB chargés par Godot. 2 min 40 s, 0,1 Gio de fichiers.</li>
         <li><b>Détourage du sol écrit</b> : le sol est retrouvé et retiré, l'objet posé à Z = 0. Surface retrouvée : 96 % (77 % avant), précision médiane 1,9 mm sur un objet de 2,65 m.</li>
         <li>Quatre défauts trouvés par cet essai et corrigés : texture noire (OpenMVS), texture illisible par Godot (Blender), modèle renversé, mémoire de l'alignement.</li>
@@ -265,7 +265,6 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <ul id="attente">
         <li><b>Brancher le chargeur</b> : batterie à 39 % à 16 h 10. Un calcul sur le GPU coûte environ 1 % par minute ; je n'en lance plus tant que le portable est sur batterie.</li>
         <li><b>L'objet de test</b> : 20 à 40 photos d'un objet mat, en un tour complet, sans zoomer. Puis <code>./chantrea-3d run &lt;dossier&gt; --height &lt;hauteur en mètres&gt;</code>.</li>
-        <li>Me dire si je fusionne la branche <code>commande-chantrea-3d</code> dans <code>main</code> : le travail de la journée est poussé sur GitHub, sur cette branche (trois commits).</li>
       </ul>
     </div>
   </div>
