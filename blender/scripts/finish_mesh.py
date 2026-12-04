@@ -2,7 +2,8 @@
 
     blender -b --factory-startup --python blender/scripts/finish_mesh.py -- \
         --input scene_texture.obj --out <dossier> [--game-triangles 5000] [--game-texture 1024] \
-        [--game-texture-dir <dossier de textures déjà réduites>] [--up x,y,z] [--ground-offset d]
+        [--game-texture-dir <dossier de textures déjà réduites>] [--up x,y,z] [--ground-offset d] \
+        [--scale-height <mètres> | --scale-longest <mètres>]
 
 Écrit dans <dossier> : model_high.glb, model_game.glb, preview.png, mesh_stats.json.
 
@@ -19,7 +20,9 @@ des caméras, voir colmap_sfm.camera_coverage). Le modèle est tourné pour que 
 +Z dans Blender (+Y dans le GLB), puis centré en X et Y et posé au niveau 0 : le plan du sol n·x = d
 si --ground-offset donne d (n étant alors --up, la normale du sol), sinon le bas de sa boîte.
 Sans --up, il reste dans le repère de la reconstruction, souvent renversé (l'axe Y de COLMAP pointe vers le bas).
-L'échelle n'est pas encore corrigée : la reconstruction n'a pas d'unité.
+Échelle : la reconstruction n'a pas d'unité. Si une dimension réelle est connue, --scale-height donne la hauteur
+de l'objet au-dessus du sol, en mètres, ou --scale-longest sa plus grande dimension ; le modèle nettoyé est mis
+à cette taille (1 unité = 1 m). Sans l'une des deux, les unités restent celles de la reconstruction.
 """
 import json
 import math
@@ -35,7 +38,8 @@ from mathutils import Matrix, Vector
 def _args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     opts = {"input": None, "out": None, "game-triangles": 5000, "game-texture": 1024, "min-island-ratio": 0.02,
-            "game-texture-dir": None, "up": None, "ground-offset": None}
+            "game-texture-dir": None, "up": None, "ground-offset": None, "scale-height": None,
+            "scale-longest": None}
     i = 0
     while i < len(argv):
         key = argv[i].lstrip("-")
@@ -52,6 +56,13 @@ def _args():
         opts["up"] = Vector([float(v) for v in opts["up"].split(",")]).normalized()
     if opts["ground-offset"] is not None:
         opts["ground-offset"] = float(opts["ground-offset"])
+    for key in ("scale-height", "scale-longest"):
+        if opts[key] is not None:
+            opts[key] = float(opts[key])
+            if opts[key] <= 0:
+                raise SystemExit(f"--{key} doit être positif")
+    if opts["scale-height"] and opts["scale-longest"]:
+        raise SystemExit("donner --scale-height ou --scale-longest, pas les deux")
     return opts
 
 
@@ -153,7 +164,7 @@ def main():
     o = _args()
     out = os.path.abspath(o["out"])
     os.makedirs(out, exist_ok=True)
-    stats = {"input": os.path.abspath(o["input"]), "timings_s": {}}
+    stats = {"input": os.path.abspath(o["input"]), "blender": bpy.app.version_string, "timings_s": {}}
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
     t = time.perf_counter()
@@ -178,6 +189,7 @@ def main():
         bpy.ops.object.join()
     obj = bpy.context.view_layer.objects.active
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    placed = None
     if o["up"] is not None:
         obj.rotation_mode = "QUATERNION"
         obj.rotation_quaternion = o["up"].rotation_difference(Vector((0.0, 0.0, 1.0)))
@@ -190,7 +202,6 @@ def main():
         obj.location = (-(lo.x + hi.x) / 2, -(lo.y + hi.y) / 2, ground_z)
         # Transformation appliquée, pour revenir au repère de la reconstruction (contrôle de fidélité).
         placed = Matrix.Translation(obj.location) @ o["up"].rotation_difference(Vector((0.0, 0.0, 1.0))).to_matrix().to_4x4()
-        stats["output_from_reconstruction"] = [[round(v, 9) for v in row] for row in placed]
         bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
     stats["oriented"] = o["up"] is not None
     stats["placed_on_ground_plane"] = o["ground-offset"] is not None
@@ -200,8 +211,37 @@ def main():
     t = time.perf_counter()
     stats["cleaning"] = _clean(obj, o["min-island-ratio"])
     stats["timings_s"]["clean"] = round(time.perf_counter() - t, 2)
-    corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
-    stats["bbox_size"] = [round(max(c[a] for c in corners) - min(c[a] for c in corners), 4) for a in range(3)]
+
+    def bbox():
+        bpy.context.view_layer.update()
+        corners = [obj.matrix_world @ Vector(c) for c in obj.bound_box]
+        return ([min(c[a] for c in corners) for a in range(3)], [max(c[a] for c in corners) for a in range(3)])
+
+    lo, hi = bbox()
+    stats["scale"] = {"known": False}
+    if o["scale-height"] or o["scale-longest"]:
+        # Après le nettoyage : un débris isolé ne doit pas fausser la dimension mesurée.
+        if o["scale-height"]:
+            # Hauteur au-dessus du niveau 0 : le sol s'il a été trouvé, sinon le bas du modèle.
+            measured, basis, target = hi[2] - min(0.0, lo[2]), "hauteur au-dessus du sol", o["scale-height"]
+        else:
+            measured, basis, target = max(hi[a] - lo[a] for a in range(3)), "plus grande dimension", o["scale-longest"]
+        if measured <= 1e-9:
+            raise SystemExit("modèle sans dimension : échelle impossible")
+        factor = target / measured
+        stats["bbox_size_reconstruction_units"] = [round(hi[a] - lo[a], 4) for a in range(3)]
+        obj.scale = (factor, factor, factor)
+        bpy.ops.object.select_all(action="DESELECT")
+        obj.select_set(True)
+        bpy.context.view_layer.objects.active = obj
+        bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+        placed = Matrix.Scale(factor, 4) @ (placed if placed is not None else Matrix.Identity(4))
+        stats["scale"] = {"known": True, "factor": round(factor, 9), "basis": basis, "metres": target}
+        lo, hi = bbox()
+    if placed is not None:
+        stats["output_from_reconstruction"] = [[round(v, 9) for v in row] for row in placed]
+    stats["bbox_size"] = [round(hi[a] - lo[a], 4) for a in range(3)]
+    stats["top_above_ground"] = round(hi[2], 4)
     images = _images(obj)
     stats["textures_high"] = [[im.size[0], im.size[1]] for im in images]
     stats["has_uv"] = len(obj.data.uv_layers) > 0

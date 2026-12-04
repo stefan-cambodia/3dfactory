@@ -1,0 +1,4 @@
+#!/bin/sh
+# Lance la commande chantrea-3d avec l'environnement Python du projet.
+here=$(dirname "$(readlink -f "$0")")
+exec "$here/.venv/bin/python" -B -u "$here/tools/chantrea_3d.py" "$@"

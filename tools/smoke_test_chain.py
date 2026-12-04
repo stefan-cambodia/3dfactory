@@ -22,30 +22,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
-from exporters.godot import check  # noqa: E402
-from processing.monitor import PeakMemory  # noqa: E402
-from processing.optimization import finish, textures  # noqa: E402
-from processing.segmentation import ground  # noqa: E402
-from processing.photogrammetry import colmap_sfm, openmvs  # noqa: E402
-
-
-def _dir_size_gib(path: Path) -> float:
-    total = 0
-    for base, _dirs, files in os.walk(path):
-        for name in files:
-            try:
-                total += os.path.getsize(os.path.join(base, name))
-            except OSError:
-                pass
-    return round(total / 2**30, 3)
-
-
-def _orientation_args(report: dict) -> list[str]:
-    """Verticale pour Blender : normale du sol si le détourage l'a trouvé, sinon celle des caméras."""
-    plane = report["stages"].get("ground", {}).get("plane", {})
-    if plane.get("found"):
-        return ["--up", ",".join(str(v) for v in plane["normal"]), "--ground-offset", str(plane["offset"])]
-    return ["--up", ",".join(str(v) for v in report["stages"]["coverage"]["up"])]
+from processing import chain  # noqa: E402
+from processing.photogrammetry import openmvs  # noqa: E402
 
 
 def main() -> int:
@@ -68,16 +46,8 @@ def main() -> int:
     work = a.work.resolve()
     images = work / "images"
     report: dict = {"work": str(work), "started": time.strftime("%Y-%m-%d %H:%M:%S"),
-                    "threads": a.threads, "memory_limit_gb": a.memory_gb, "stages": {}}
-    load = os.getloadavg()
-    report["machine"] = {"load_avg_1min": round(load[0], 1), "logical_cpus": os.cpu_count()}
-    try:
-        import psutil
-        report["machine"]["available_ram_gib"] = round(psutil.virtual_memory().available / 2**30, 1)
-        battery = psutil.sensors_battery()
-        report["machine"]["on_ac_power"] = None if battery is None else bool(battery.power_plugged)
-    except Exception:  # la mesure ne doit jamais empêcher l'essai
-        pass
+                    "threads": a.threads, "memory_limit_gb": a.memory_gb, "stages": {},
+                    "machine": chain.machine_state()}
 
     def save():
         (work / "smoke_report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -88,75 +58,20 @@ def main() -> int:
             print(f"ÉCHEC : {tool} introuvable")
             return 2
 
-    # 1. Alignement
-    t = time.perf_counter()
-    with PeakMemory() as mem:
-        sfm = colmap_sfm.run_sfm(images, work / "sfm", threads=a.threads, max_image_size=a.max_image_size,
-                                 memory_gb=a.memory_gb)
-    sfm["seconds"] = round(time.perf_counter() - t, 1)
-    sfm["peak_memory_gib"] = mem.gib
-    report["stages"]["sfm"] = sfm
-    save()
-    if not sfm["ok"]:
-        print("ÉCHEC de l'alignement :", sfm["reason"])
+    # 1 et 2. Alignement, puis dense, maillage, détourage du sol, texture et son contrôle
+    if not chain.reconstruct(images, work, report, save, threads=a.threads, memory_gb=a.memory_gb,
+                             max_image_size=a.max_image_size, resolution_level=a.resolution_level,
+                             refine=a.refine, keep_ground=a.keep_ground, openmvs_crop=a.openmvs_crop,
+                             roi_border=a.roi_border):
         return 1
-    print(f"alignement : {sfm['registered']}/{sfm['images']} images, {sfm['points3d']} points, "
-          f"erreur {sfm['mean_reprojection_error_px']} px, {sfm['seconds']} s")
-    report["stages"]["coverage"] = colmap_sfm.camera_coverage(Path(sfm["sparse_model"]))
-    print("couverture :", report["stages"]["coverage"])
-
-    # 2. Dense, maillage, texture
-    t = time.perf_counter()
-    mesh_filter = None
-    if not (a.keep_ground or a.openmvs_crop):
-        def mesh_filter(src, dst):
-            return ground.remove_ground(src, dst, Path(sfm["sparse_model"]))
-    mvs = openmvs.reconstruct(Path(sfm["dense_dir"]), threads=a.threads, memory_gb=a.memory_gb,
-                              resolution_level=a.resolution_level, refine=a.refine,
-                              crop_to_roi=a.openmvs_crop, roi_border_pct=a.roi_border, mesh_filter=mesh_filter)
-    if "mesh_filter" in mvs:
-        report["stages"]["ground"] = mvs["mesh_filter"]
-        g = mvs["mesh_filter"]
-        print(f"détourage : sol {'trouvé' if g['plane'].get('found') else 'non trouvé'}, "
-              f"{g['input_faces']} → {g['output_faces']} faces, {g['parts']} morceaux, {g['kept_parts']} gardé(s)")
-    mvs["seconds"] = round(time.perf_counter() - t, 1)
-    report["stages"]["openmvs"] = mvs
-    save()
-    if not mvs["ok"]:
-        print("ÉCHEC d'OpenMVS à l'étape", mvs["failed_step"], "- journal :", mvs["log"])
-        print(mvs["steps"][-1].get("tail", ""))
-        return 1
-
-    # Contrôle de la texture : un modèle aux faces noires se charge sans erreur mais est inutilisable.
-    uvc = textures.uv_texture_check(Path(mvs["textured_mesh"]))
-    report["stages"]["texture_check"] = uvc
-    save()
-    print("contrôle de texture :", uvc)
-    if not uvc.get("ok") or uvc["dark_fraction"] > 0.05:
-        print("ÉCHEC : texture inutilisable (plus de 5 % des UV sur du noir)")
-        return 1
+    sfm = report["stages"]["sfm"]
 
     # 3. Finition Blender
-    out = work / "export"
-    blender = finish.finish_in_blender(Path(mvs["textured_mesh"]), out, work / "game_textures",
-                                       game_triangles=a.game_triangles, game_texture=a.game_texture,
-                                       orientation=_orientation_args(report))
-    report["stages"]["blender"] = blender
-    save()
-    stats = blender["stats"]
-    if not blender["ok"]:
-        print("ÉCHEC de la finition Blender")
-        print(blender["error"])
+    if not chain.optimize(work, report, save, game_triangles=a.game_triangles, game_texture=a.game_texture):
         return 1
-    print(f"Blender : {stats['raw_triangles']} triangles bruts, {stats['high_triangles']} nettoyés, "
-          f"{stats['game_triangles']} pour le jeu, {blender['seconds']} s")
 
     # 4. Contrôle Godot
-    godot = {}
-    for name in ("model_high.glb", "model_game.glb"):
-        godot[name] = check.check_glb(out / name, a.godot)
-        print(f"Godot, {name} :", godot[name])
-    report["stages"]["godot"] = godot
+    godot_ok = chain.godot_check(work, report, save, godot=a.godot)
 
     # Comparaison à la vérité, si le jeu d'images est de synthèse.
     truth_file = work / "ground_truth.json"
@@ -166,9 +81,9 @@ def main() -> int:
                            "focal_error_percent": round(100 * abs(sfm["focal_px"] - truth["focal_px"]) / truth["focal_px"], 2),
                            "true_object_triangles": truth["object_triangles"]}
 
-    report["workspace_gib"] = _dir_size_gib(work)
+    report["workspace_gib"] = chain.dir_size_gib(work)
     report["finished"] = time.strftime("%Y-%m-%d %H:%M:%S")
-    report["ok"] = all(g.get("ok") for g in godot.values())
+    report["ok"] = godot_ok
     save()
     print("RÉSULTAT :", "chaîne complète OK" if report["ok"] else "ÉCHEC au contrôle Godot",
           "| espace de travail :", report["workspace_gib"], "Gio | rapport :", work / "smoke_report.json")

@@ -271,9 +271,11 @@ def main() -> int:
               "reference_size_m": round(size, 4), "truth_visible_points": int(len(truth_points)),
               "alignment": align, "meshes": []}
 
-    smoke = work / "smoke_report.json"
-    coverage = json.loads(smoke.read_text(encoding="utf-8"))["stages"].get("coverage", {}) if smoke.exists() else {}
-    plane = json.loads(smoke.read_text(encoding="utf-8"))["stages"].get("ground", {}).get("plane", {}) if smoke.exists() else {}
+    # Rapport de l'essai de bout en bout, ou celui de la commande chantrea-3d.
+    smoke = next((work / n for n in ("smoke_report.json", "report.json") if (work / n).exists()), None)
+    stages = json.loads(smoke.read_text(encoding="utf-8")).get("stages", {}) if smoke else {}
+    coverage = stages.get("coverage", {})
+    plane = stages.get("ground", {}).get("plane", {})
     if plane.get("found"):
         n = r @ np.array(plane["normal"])
         n /= np.linalg.norm(n)

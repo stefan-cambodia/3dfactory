@@ -24,6 +24,7 @@ resources:
   min_free_data_disk_gb: 20     # sur le disque de travail, vérifié avant chaque étape
   min_free_system_disk_gb: 5    # sur le disque interne
   ac_power: warn                # warn | require | ignore : prévenir si sur batterie
+  min_battery_percent: 20       # en dessous, sans secteur : pas de traitement lourd sur le disque de données (exFAT, sans journal)
   one_heavy_job_at_a_time: true
 
 images:
