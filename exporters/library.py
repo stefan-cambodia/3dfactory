@@ -81,6 +81,7 @@ def build_metadata(object_id: str, report: dict, *, name: str | None = None, ana
         },
         "pipeline": {"alignment": sfm_tool, "dense_mesh_texture": f"OpenMVS ({openmvs.IMAGE})",
                      "finish": f"Blender {stats.get('blender', '')}".strip(),
+                     "game_texture": stats.get("game_uv"),
                      "checked_with": f"Godot {game.get('godot', '')}".strip(), "factory_commit": factory_commit()},
         "godot": {"high_loads": bool(godot.get("model_high.glb", {}).get("ok")),
                   "game_loads": bool(game.get("ok"))},

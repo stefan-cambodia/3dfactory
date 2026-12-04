@@ -3,16 +3,17 @@
     blender -b --factory-startup --python blender/scripts/finish_mesh.py -- \
         --input scene_texture.obj --out <dossier> [--game-triangles 5000] [--game-texture 1024] \
         [--game-texture-dir <dossier de textures déjà réduites>] [--up x,y,z] [--ground-offset d] \
-        [--scale-height <mètres> | --scale-longest <mètres>]
+        [--scale-height <mètres> | --scale-longest <mètres>] [--game-uv bake|keep] [--collision-points 128]
 
 Écrit dans <dossier> : model_high.glb, model_game.glb, preview.png, mesh_stats.json (avec, sous « collision »,
 l'enveloppe convexe simplifiée de la version jeu).
 
-Première version, volontairement simple :
+Étapes :
 - nettoyage : sommets fusionnés, morceaux isolés retirés, normales cohérentes ;
 - model_high.glb : le maillage nettoyé, avec sa texture d'origine ;
-- model_game.glb : décimation jusqu'au nombre de triangles demandé et texture réduite.
-  Les UV d'origine sont conservées (pas encore de nouveau dépliage ni de cuisson).
+- model_game.glb : décimation jusqu'au nombre de triangles demandé, puis (--game-uv bake, par défaut) nouveau
+  dépliage et couleur du modèle complet cuite dans une texture neuve (voir _bake_game). Avec --game-uv keep, ou si
+  la cuisson échoue, les UV d'origine sont gardées et seule la texture est réduite (méthode d'avant).
   Textures : de préférence réduites hors de Blender (--game-texture-dir, fichiers de même nom),
   car Blender 5.3 ajoute à tout JPEG qu'il réencode un profil ICC que Godot 4.7.2 refuse de lire.
   Sans ce dossier, la texture est réduite ici, avec ce défaut, et le résultat le signale.
@@ -40,7 +41,7 @@ def _args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     opts = {"input": None, "out": None, "game-triangles": 5000, "game-texture": 1024, "min-island-ratio": 0.02,
             "game-texture-dir": None, "up": None, "ground-offset": None, "scale-height": None,
-            "scale-longest": None, "collision-points": 128}
+            "scale-longest": None, "collision-points": 128, "game-uv": "bake"}
     i = 0
     while i < len(argv):
         key = argv[i].lstrip("-")
@@ -54,6 +55,8 @@ def _args():
     opts["game-texture"] = int(opts["game-texture"])
     opts["min-island-ratio"] = float(opts["min-island-ratio"])
     opts["collision-points"] = int(opts["collision-points"])
+    if opts["game-uv"] not in ("bake", "keep"):
+        raise SystemExit("--game-uv : bake ou keep")
     if opts["up"]:
         opts["up"] = Vector([float(v) for v in opts["up"].split(",")]).normalized()
     if opts["ground-offset"] is not None:
@@ -157,6 +160,106 @@ def _convex_collision(obj, max_points=128):
     outside = max((max(n.dot(v) - d for n, d in planes) for v in verts), default=0.0) if planes else 0.0
     return {"type": "convex", "points": [[round(p.x, 4), round(p.z, 4), round(-p.y, 4)] for p in kept],
             "faces": len(faces), "outside_max": round(max(0.0, outside), 4)}
+
+
+def _activate(obj):
+    bpy.ops.object.select_all(action="DESELECT")
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
+
+
+FILL = (1.0, 0.0, 1.0)   # couleur de départ de la texture cuite : un texel resté de cette couleur n'a pas été atteint
+
+
+def _bake_game(high, game_triangles, size, tex_dir):
+    """Version jeu par cuisson : copie décimée, nouveau dépliage, couleur du modèle complet cuite dans une texture neuve.
+
+    La décimation seule garde les UV d'origine, découpées par OpenMVS en centaines d'îlots : les coutures s'abîment
+    et la texture garde la résolution de l'atlas d'origine, mal remplie. Ici :
+    - dépliage neuf (Smart UV Project, 66°) de la copie décimée ;
+    - cuisson Cycles « couleur diffuse » seule (sans lumière) du modèle complet vers la copie (selected to active) ;
+    - texels non atteints repérés grâce à une couleur de départ, puis remplis par la couleur moyenne ;
+    - texture écrite en JPEG par Pillow (le JPEG que Blender écrirait porte un profil ICC refusé par Godot 4.7.2),
+      puis rechargée : l'export la recopie telle quelle.
+    """
+    import numpy as np
+    from PIL import Image as PImage, ImageDraw
+
+    t = time.perf_counter()
+    low = high.copy()
+    low.data = high.data.copy()
+    low.name = "jeu"
+    bpy.context.scene.collection.objects.link(low)
+    tris = _triangles(low)
+    if tris > game_triangles:
+        mod = low.modifiers.new("jeu", "DECIMATE")
+        mod.ratio = game_triangles / tris
+        _activate(low)
+        bpy.ops.object.modifier_apply(modifier="jeu")
+    for uv in list(low.data.uv_layers):
+        low.data.uv_layers.remove(uv)
+    low.data.uv_layers.new(name="UVMap")
+    _activate(low)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66.0), island_margin=0.004, area_weight=0.0,
+                             correct_aspect=True, scale_to_bounds=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    t_uv = time.perf_counter() - t
+
+    img = bpy.data.images.new("jeu_couleur", size, size, alpha=False)
+    img.generated_color = (*FILL, 1.0)
+    # Copie du matériau d'origine (rugosité, spéculaire… inchangés), dont la texture devient l'image cuite.
+    source = next((sl.material for sl in high.material_slots if sl.material and sl.material.use_nodes), None)
+    mat = source.copy()
+    mat.name = "jeu"
+    nodes = mat.node_tree.nodes
+    tex = next(n for n in nodes if n.type == "TEX_IMAGE" and n.image)
+    tex.image = img
+    nodes.active = tex
+    low.data.materials.clear()
+    low.data.materials.append(mat)
+
+    scene = bpy.context.scene
+    scene.render.engine = "CYCLES"
+    scene.cycles.device = "CPU"
+    scene.cycles.samples = 1
+    diag = max(high.dimensions.length, 1e-6)
+    bpy.ops.object.select_all(action="DESELECT")
+    high.select_set(True)
+    low.select_set(True)
+    bpy.context.view_layer.objects.active = low
+    t1 = time.perf_counter()
+    bpy.ops.object.bake(type="DIFFUSE", pass_filter={"COLOR"}, use_selected_to_active=True,
+                        cage_extrusion=0.01 * diag, max_ray_distance=0.0, margin=8, margin_type="EXTEND")
+    t_bake = time.perf_counter() - t1
+
+    # Masque des îlots UV, pour compter les texels non atteints à l'intérieur.
+    mask = PImage.new("L", (size, size), 0)
+    draw = ImageDraw.Draw(mask)
+    uvs = low.data.uv_layers.active.data
+    for poly in low.data.polygons:
+        pts = [(uvs[i].uv.x * size, (1.0 - uvs[i].uv.y) * size) for i in poly.loop_indices]
+        draw.polygon(pts, fill=255)
+    inside = np.asarray(mask) > 0
+    px = np.array(img.pixels[:], dtype=np.float32).reshape(size, size, 4)[::-1, :, :3]   # Blender : origine en bas
+    rgb = np.clip(px * 255.0 + 0.5, 0, 255).astype(np.uint8)
+    unreached = np.all(np.abs(px - np.array(FILL, dtype=np.float32)) < 1.5 / 255, axis=2)
+    reached_inside = inside & ~unreached
+    mean = rgb[reached_inside].mean(axis=0) if reached_inside.any() else np.array([128, 128, 128])
+    rgb[unreached] = mean.astype(np.uint8)
+    os.makedirs(tex_dir, exist_ok=True)
+    path = os.path.join(tex_dir, "jeu_couleur.jpg")
+    PImage.fromarray(rgb, "RGB").save(path, quality=90)
+    img.filepath = path
+    img.source = "FILE"
+    img.reload()
+    stats = {"seconds": round(time.perf_counter() - t, 2), "uv_seconds": round(t_uv, 2),
+             "bake_seconds": round(t_bake, 2), "size": [size, size],
+             "uv_coverage": round(float(inside.mean()), 4),
+             "unreached_inside": round(float((inside & unreached).sum() / max(inside.sum(), 1)), 5),
+             "texture_bytes": os.path.getsize(path)}
+    return low, img, stats
 
 
 def _export(path, obj):
@@ -301,6 +404,34 @@ def main():
     stats["timings_s"]["preview"] = round(time.perf_counter() - t, 2)
 
     t = time.perf_counter()
+    baked = None
+    if o["game-uv"] == "bake" and images and stats["has_uv"]:
+        before = set(bpy.data.objects)
+        try:
+            game, baked, stats["bake"] = _bake_game(obj, o["game-triangles"], o["game-texture"],
+                                                    o["game-texture-dir"] or os.path.join(out, "cuisson"))
+        except Exception as exc:   # la cuisson est un plus : en cas d'échec, l'ancienne méthode
+            if bpy.context.object and bpy.context.object.mode != "OBJECT":
+                bpy.ops.object.mode_set(mode="OBJECT")
+            for extra in set(bpy.data.objects) - before:
+                bpy.data.objects.remove(extra, do_unlink=True)
+            stats["bake_error"] = f"{type(exc).__name__}: {exc}"[:300]
+            print("cuisson impossible, UV d'origine gardées :", stats["bake_error"], flush=True)
+    if baked is not None:
+        stats["game_uv"] = "dépliage neuf et texture cuite depuis le modèle complet"
+        stats["game_texture_source"] = ["cuite depuis le modèle complet, écrite par Pillow"]
+        stats["game_triangles"] = _triangles(game)
+        t2 = time.perf_counter()
+        stats["collision"] = _convex_collision(game, o["collision-points"])
+        stats["timings_s"]["collision"] = round(time.perf_counter() - t2, 2)
+        stats["textures_game"] = [[baked.size[0], baked.size[1]]]
+        stats["game_glb_bytes"] = _export(os.path.join(out, "model_game.glb"), game)
+        stats["timings_s"]["export_game"] = round(time.perf_counter() - t, 2)
+        with open(os.path.join(out, "mesh_stats.json"), "w", encoding="utf-8") as f:
+            json.dump(stats, f, indent=1)
+        print("RESULT", json.dumps(stats), flush=True)
+        return
+    stats["game_uv"] = "UV d'origine gardées après décimation"
     if stats["high_triangles"] > o["game-triangles"]:
         mod = obj.modifiers.new("jeu", "DECIMATE")
         mod.ratio = o["game-triangles"] / stats["high_triangles"]

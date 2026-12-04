@@ -216,7 +216,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <p class="eyebrow">Suivi du projet</p>
   <h1>Chantrea 3D Factory</h1>
   <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
-  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 22 h 25</b>. Étape en cours : <b id="etape">phase 4 ; premières vraies photos reçues, mais d'un parc et non d'un objet ; la photogrammétrie attend toujours 20 à 40 photos d'un même objet</b>.</p>
+  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 23 h 15</b>. Étape en cours : <b id="etape">phase 4 ; premières vraies photos reçues, mais d'un parc et non d'un objet ; la photogrammétrie attend toujours 20 à 40 photos d'un même objet</b>.</p>
 </header>
 
 <section id="phases" aria-label="Phases">
@@ -235,6 +235,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Fait</h3>
       <ul id="fait">
+        <li><b>Version jeu plus fidèle</b> : nouveau dépliage, et couleur du modèle complet cuite dans une texture neuve. Écart avec le modèle complet : 1,2/255 au lieu de 3,1 sur le rocher, et 5,8 au lieu de 7,3 sur l'hippocampe. Environ 10 s de plus par modèle.</li>
         <li><b>Forme de collision pour le jeu</b> : chaque modèle reçoit dans sa fiche une enveloppe convexe simplifiée (128 points au plus), dont Godot fait directement une forme de collision. Vérifié dans Godot par des rayons. Écart avec le modèle : 5 cm sur le rocher de 2,5 m.</li>
         <li><b>Entrée vidéo validée de bout en bout</b> : à partir des images tirées d'une vidéo du rocher de synthèse, 24 images alignées sur 24, modèle accepté par Godot, en 2 min 20 s. Fidélité égale à celle des photos : 2,1 mm d'écart médian (1,9 avec les photos), 96 % de la surface. Pas encore essayé sur une vraie vidéo de téléphone.</li>
         <li><b>Hippocampe du quai de Kampot, généré à partir d'une photo</b> (modèle « non mesuré ») : reconnaissable sous tous les angles, debout, avec son socle, accepté par Godot, en 9 min. Teinte plus bleutée que la statue. Les trois autres zips reçus sont des repérages de rues pour les circuits, une photo par lieu : rien à en tirer en photogrammétrie.</li>
@@ -265,7 +266,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
         <li>Sur batterie, quand elle est bien chargée (le portable ne travaille pas branché ; il se recharge en veille) : TRELLIS.2 en attention exacte (environ 30 min, soit à peu près 40 % de batterie). Fait sur batterie : TRELLIS.2 à deux photos. Redressement automatique essayé (pose stable de trimesh) et écarté : il couche une statue pourtant droite.</li>
         <li>Premier essai sur un vrai objet, en photos ou en vidéo : il dira si l'analyse, le détourage du sol et les seuils tiennent hors synthèse.</li>
         <li>Adaptateur 3D Buggy, sur une branche dédiée du jeu : attend deux décisions de ta part (ci-contre).</li>
-        <li>Finition : nouveau dépliage UV, cuisson des textures. La collision est faite ; les niveaux de détail sont laissés à Godot.</li>
+        <li>TRELLIS.2 en attention exacte : environ 30 min et 40 % de batterie, à lancer batterie chargée (à 51 %, on passerait sous le seuil de 20 %).</li>
       </ul>
     </div>
     <div class="card ask">
@@ -434,6 +435,10 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
 <section id="journal">
   <h2>Journal</h2>
   <ol class="journal" id="journal-lignes">
+    <li>
+      <time datetime="2026-12-04T23:15">4 décembre 2026, 22 h 30 à 23 h 15</time>
+      <p>Version jeu cuite : nouveau dépliage, texture neuve, retour à l'ancienne méthode en cas d'échec. Plus fidèle sur les deux modèles d'essai. Attention exacte de TRELLIS.2 reportée, faute de batterie (51 %). Tests : 48 réussis.</p>
+    </li>
     <li>
       <time datetime="2026-12-04T22:25">4 décembre 2026, 22 h 10 à 22 h 25</time>
       <p>Enveloppe convexe de collision ajoutée à la finition et aux fiches des modèles, vérifiée dans Godot par des rayons. Hippocampe et essai vidéo refaits avec elle. Tests : 48 réussis. Rien installé, rien supprimé.</p>

@@ -4,6 +4,40 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-04, 22 h 30 à 23 h 15 — Version jeu cuite : nouveau dépliage et texture neuve
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+Demande : « commence les 2 chantiers » (le dépliage et la cuisson, puis TRELLIS.2 en attention exacte).
+
+### Chantier 1 : dépliage et cuisson, fait
+
+Avant, la version jeu était le modèle décimé avec ses UV d'origine. Chez OpenMVS, ces UV sont découpées en centaines d'îlots, et la décimation abîme leurs coutures.
+
+| Fichier | Changement |
+|---|---|
+| `blender/scripts/finish_mesh.py` | `_bake_game`, utilisé par défaut (`--game-uv bake`). Étapes : copie décimée ; dépliage neuf (Smart UV Project, 66°) ; cuisson Cycles sur le processeur, couleur diffuse seule, du modèle complet vers la copie ; texels non atteints repérés par une couleur de départ, puis remplis ; JPEG écrit par Pillow (sans le profil ICC que Godot refuse). Le matériau d'origine est copié, avec sa rugosité et son spéculaire : un matériau neuf rendait le modèle plus clair de 8/255. En cas d'échec de la cuisson, la finition reprend l'ancienne méthode et le note dans `bake_error` (vérifié en provoquant un échec). `--game-uv keep` force l'ancienne méthode. |
+| `exporters/library.py` | la fiche dit comment la texture de jeu a été faite (`pipeline.game_texture`). |
+
+Mesures : rendus sous 4 angles de la version jeu, comparés à ceux du modèle complet ; écart moyen par pixel, sur 255.
+
+| Modèle | Ancienne version jeu | Version cuite | Temps de la cuisson |
+|---|---|---|---|
+| Rocher (essai vidéo) | 3,05 | 1,19 | 9 s (dépliage 7 s, cuisson 0,8 s) |
+| Hippocampe (TRELLIS.2) | 7,31 | 5,81 | 6 s |
+
+Aucun texel non atteint dans les îlots. Part de la texture utilisée : 56 % pour le rocher, 23 % pour l'hippocampe. Rangement « concave » des îlots essayé : 32 % pour l'hippocampe mais 51 % pour le rocher, et trois fois plus lent ; non retenu.
+
+Godot 4.7.2 charge les deux nouvelles versions jeu. Les modèles refaits sont l'objet d'essai `essai-video` (`optimize` puis `export`) et l'hippocampe (`--finish-only`). Tests : 48 réussis, 1 sauté.
+
+### Chantier 2 : TRELLIS.2 en attention exacte, pas lancé
+
+Le calcul coûte environ 40 % de batterie. Elle était à 51 % : il finirait vers 11 %, sous le seuil de 20 % retenu pour le disque KODAK (exFAT, sans journal). À lancer au réveil, batterie chargée.
+
+Effets de bord : essais de finition et rendus dans le dossier temporaire de session.
+
+---
+
 ## 2026-12-04, 22 h 10 à 22 h 25 — Enveloppe de collision des modèles
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
