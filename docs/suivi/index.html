@@ -216,7 +216,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <p class="eyebrow">Suivi du projet</p>
   <h1>Chantrea 3D Factory</h1>
   <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
-  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 6 h 55</b>. Étape en cours : <b id="etape">phase 4, chaîne complète et fidèle sur synthèse ; essai sur vraies photos à faire</b>.</p>
+  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 8 h 50</b>. Étape en cours : <b id="etape">phase 4 ; modélisation à partir d'une ou deux photos en cours d'installation (poids en téléchargement)</b>.</p>
 </header>
 
 <section id="phases" aria-label="Phases">
@@ -235,6 +235,8 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Fait</h3>
       <ul id="fait">
+        <li><b>Modélisation à partir d'une ou deux photos, en place sauf les poids</b> : commande <code>tools/generate_from_photos.py</code>, deux moteurs (TRELLIS.2 pour 1 ou 2 photos fusionnées, TripoSR pour 1 photo), détourage automatique, même finition Blender et même contrôle Godot. Chaque sortie est marquée « générée, non mesurée ».</li>
+        <li>Projet sur GitHub, dépôt public <code>stefan-cambodia/3dfactory</code>, sans environnements ni poids.</li>
         <li><b>Chaîne complète validée sur 24 images de synthèse</b> : alignement, maillage texturé, finition Blender, deux GLB chargés par Godot. 2 min 40 s, 0,1 Gio de fichiers.</li>
         <li><b>Détourage du sol écrit</b> : le sol est retrouvé et retiré, l'objet posé à Z = 0. Surface retrouvée : 96 % (77 % avant), précision médiane 1,9 mm sur un objet de 2,65 m.</li>
         <li>Quatre défauts trouvés par cet essai et corrigés : texture noire (OpenMVS), texture illisible par Godot (Blender), modèle renversé, mémoire de l'alignement.</li>
@@ -245,6 +247,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Prochaine étape</h3>
       <ul id="ensuite">
+        <li>Premier essai de TripoSR dès ses poids arrivés (1,6 Go), puis de TRELLIS.2 sur Vulkan (3,9 Gio de poids) : il dira si le pilote Intel tient un calcul de cette taille. Mesure de la forme obtenue contre la vérité de synthèse.</li>
         <li>Premier essai sur un vrai objet photographié : il dira si le détourage tient avec une vraie table et un vrai fond.</li>
         <li>Import et analyse des photos, puis <code>metadata.json</code> et la commande <code>chantrea-3d</code>.</li>
       </ul>
@@ -252,7 +255,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card ask">
       <h3>J'attends de toi</h3>
       <ul id="attente">
-        <li>Brancher le chargeur : batterie à 16 % ; les essais lourds sont suspendus en dessous d'environ 20 %.</li>
+        <li>Brancher le chargeur : batterie à 32 % ; le téléchargement des poids se met en pause sous 20 %, et les essais génératifs sont lourds.</li>
         <li>L'objet de test : 20 à 40 photos d'un objet mat, en un tour complet, à déposer dans <code>input/objects/</code> sur le disque externe.</li>
       </ul>
     </div>
@@ -306,7 +309,8 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
         <tr><td class="k">Objet de test</td><td>Pas encore choisi.</td><td><span class="pill warn">Ouvert</span></td><td class="n"></td></tr>
         <tr><td class="k">Caches du disque interne</td><td>77 Gio régénérables repérés. Aucune suppression demandée.</td><td><span class="pill">En suspens</span></td><td class="n"></td></tr>
         <tr><td class="k">ChantreaAssetLab</td><td>Par défaut, la Factory reste indépendante et le catalogue du jeu reste la seule liste de référence.</td><td><span class="pill">Par défaut</span></td><td class="n"></td></tr>
-        <tr><td class="k">Image-to-3D génératif</td><td>Hors version 1. Aucun modèle n'est démontré sur cette machine.</td><td><span class="pill">Plus tard</span></td><td class="n"></td></tr>
+        <tr><td class="k">Image-to-3D génératif</td><td>Complément, jamais une mesure : TripoSR puis TRELLIS.2 (trellis.cpp, Vulkan), dans un environnement séparé avec la même version de PyTorch. Hors version 1. Rien encore démontré sur cette machine.</td><td><span class="pill ok">Décidé, en cours</span></td><td class="n">04/12</td></tr>
+        <tr><td class="k">Dépôt git</td><td>Public sur GitHub, branche <code>main</code>. Exclus : environnements, code tiers, poids, modèles produits. Adresse d'auteur noreply de GitHub.</td><td><span class="pill ok">Fait</span></td><td class="n">04/12</td></tr>
       </tbody>
     </table>
   </div>
@@ -323,6 +327,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
         <tr><td class="k">C. Reconstruction</td><td>Alignement, nuage dense, maillage, détourage du sol, texture, contrôles. 96 % de la surface retrouvée, précision médiane 1,9 mm sur 2,65 m</td><td>pycolmap, OpenMVS, numpy, sur CPU</td><td><span class="pill acc">Validé sur synthèse</span></td></tr>
         <tr><td class="k">D. Optimisation</td><td>Nettoyage, verticale, décimation, texture réduite. Restent : échelle, UV, cuisson, LOD, collisions</td><td>Blender 5.3 sans interface, Pillow</td><td><span class="pill acc">Premier jet</span></td></tr>
         <tr><td class="k">E. Export</td><td><code>model_high.glb</code>, <code>model_game.glb</code>, <code>preview.png</code> faits ; <code>metadata.json</code> à écrire</td><td>Blender, glTF</td><td><span class="pill acc">Validé sur synthèse</span></td></tr>
+        <tr><td class="k">G. Génératif (1 ou 2 photos)</td><td>Détourage, TRELLIS.2 ou TripoSR, puis la finition D et l'export E. Géométrie inventée pour les faces non vues, échelle inconnue</td><td>rembg, trellis.cpp (Vulkan), TripoSR (PyTorch XPU)</td><td><span class="pill">Écrit, pas encore testé</span></td></tr>
         <tr><td class="k">F. Publication</td><td>Catalogue de la bibliothèque, puis adaptateurs Godot</td><td>Python, Godot 4.7.2</td><td><span class="pill">À concevoir</span></td></tr>
       </tbody>
     </table>
@@ -383,6 +388,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
         <tr><td class="k">Budgets Android des jeux</td><td><span class="pill warn">Fort</span></td><td>Réduction forte et cuisson des textures dans Blender.</td></tr>
         <tr><td class="k">Disque externe exFAT, disque dur ancien</td><td><span class="pill">Moyen</span></td><td>Environnement Python sur le disque interne. Sauvegarder la bibliothèque d'objets ailleurs.</td></tr>
         <tr><td class="k">Défauts des outils (OpenMVS, Blender, Godot)</td><td><span class="pill warn">Fort</span></td><td>Deux trouvés le 4/12. Les contrôles automatiques de l'essai (texture, chargement Godot) bloquent un modèle défectueux.</td></tr>
+        <tr><td class="k">Génératif sur GPU intégré (Vulkan, XPU)</td><td><span class="pill warn">Fort</span></td><td>Durée de plusieurs heures possible et blocage du pilote signalé ailleurs : délai maximal de 4 h, GPU exigé (pas de repli silencieux sur CPU), une seule photo par passage avec TripoSR si TRELLIS.2 échoue.</td></tr>
         <tr><td class="k">Pas de CUDA</td><td><span class="pill">Structurel</span></td><td>Reconstruction dense par OpenMVS sur CPU.</td></tr>
       </tbody>
     </table>
@@ -411,6 +417,10 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
 <section id="journal">
   <h2>Journal</h2>
   <ol class="journal" id="journal-lignes">
+    <li>
+      <time datetime="2026-12-04T08:45">4 décembre 2026, 7 h 00 à 8 h 45</time>
+      <p>Modélisation à partir d'une ou deux photos. Installés : environnement génératif <code>.venv-gen</code> (7,7 Go, plus que les 4 à 5 prévus ; torch 2.15.0+xpu, la carte Intel est vue), TripoSR, trellis.cpp compilé pour Vulkan avec ses en-têtes dans le projet, modèle de détourage (176 Mo). Poids en téléchargement sur le disque externe, empreintes vérifiées, pause automatique sous 20 % de batterie. Aucun calcul génératif lancé. Projet poussé sur GitHub. Pas de <code>sudo</code>, rien de modifié dans le système.</p>
+    </li>
     <li>
       <time datetime="2026-12-04T06:55">4 décembre 2026, 6 h 00 à 6 h 55</time>
       <p>Détourage du sol écrit et testé (8 tests). Sol retrouvé à 0,04° et 6 mm près, objet posé à Z = 0, texture réservée à l'objet. Surface retrouvée : 96 % au lieu de 77 %. Essai fait en mémoire vive plutôt que sur le disque externe, PC sur batterie à 18 %. Rien installé.</p>

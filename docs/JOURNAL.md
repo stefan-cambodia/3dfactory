@@ -4,6 +4,47 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-04, 7 h 00 à 8 h 45 — Modélisation à partir d'une ou deux photos (génératif) : installation
+
+**`sudo` : non utilisé. Système : rien de modifié (ni paquet, ni pilote, ni Mesa). Suppressions : uniquement des fichiers de téléchargement interrompus que je venais de créer (`*.incomplete`, `*.lock`, `*.metadata` sous `models/triposr/.cache/`).**
+
+Décision reçue : « Les deux, dans cet ordre » (TripoSR, puis TRELLIS.2 par trellis.cpp) et « Nouvel env., même version » (PyTorch). Rappel tenu : la géométrie générée est **inventée** pour les faces non vues et sans échelle ; chaque sortie porte `"measured": false` et un avertissement dans `metadata.json`. La photogrammétrie reste la référence ; la version 1 ne dépend pas du génératif.
+
+### Installé ou téléchargé
+
+| Quoi | Où | Taille | Détail |
+|---|---|---|---|
+| Environnement `.venv-gen` (Python 3.12) | disque interne | **7,7 Go** (prévu : 4 à 5) | torch 2.15.0+xpu (même version que l'existant), torchvision 0.29.2+xpu, transformers 5.25.1, rembg 2.0.88, onnxruntime 1.32.0, xatlas, moderngl, trimesh, omegaconf, einops, scikit-image, pytest. `pip --no-cache-dir` : pas de cache pip ajouté. XPU vu : « Intel(R) Arc(TM) Graphics ». `.venv` et `~/videcode/cambodia/.venv-ml` non touchés. |
+| TripoSR (code) | `third_party/TripoSR` | 64 Mo | commit `107cefdc`, MIT ; non modifié. |
+| `torchmcubes` remplacé | `processing/image_to_3d/shims/` | — | extension à compiler remplacée par scikit-image ; axes et orientation vérifiés (`tests/test_image_to_3d.py`). |
+| Poids TripoSR | `models/triposr/model.ckpt` (KODAK) | 1,6 Go | révision `5b521936`, sha256 `429e2c6b…` vérifié par `tools/fetch_models.py`. `hf_hub_download` restait bloqué à 0 octet (transfert « xet ») : remplacé par curl avec reprise. **En cours à 8 h 45.** |
+| Configuration DINO | `models/dino-vitb16/config.json` | 1 Ko | lue sur disque : aucun accès réseau pendant un calcul. |
+| Détourage rembg u2net | `models/rembg/u2net.onnx` | 176 Mo | md5 `60024c5c…`, identique à celui attendu par rembg. |
+| trellis.cpp (code) | `third_party/trellis.cpp` | 121 Mo + ggml 30 Mo | commit `7c600c64` (24/11), MIT ; sous-module ggml `f8697b33`. |
+| trellis.cpp, binaire publié | `third_party/trellis-bin` | 63 Mo | v0.8.1, sha256 `8c2ed7f7…`. **Ne prend qu'une photo** (pas d'option `--view`). |
+| En-têtes Vulkan et SPIR-V | `third_party/vulkan-headers`, `third_party/vulkan-local` | 45 Mo + 4 Mo | `v1.4.363`, version du chargeur Vulkan installé ; dans le projet, pas dans `/usr`. |
+| `trellis-cli` compilé (Vulkan) | `third_party/trellis.cpp/build` | 320 Mo | 2 min sur 8 cœurs ; accepte `--view photo:angle`. Commande dans le README. |
+| Poids TRELLIS.2 q4, résolution 512 | `models/trellis2-q4/` (KODAK) | 3,9 Gio | dépôt `ilintar/trellis2-gguf` révision `a57397bd`, empreintes figées. BiRefNet non pris (son détourage ne marche qu'avec CUDA) : on détoure avant, avec rembg. **En attente derrière TripoSR.** |
+
+Effet de bord : `cache/huggingface/` et `models/triposr/.cache/huggingface/` créés sur KODAK par la première tentative (quelques octets).
+
+Vulkan voit « Intel(R) Arc(tm) Graphics (MTL) », pilote Mesa 26.3.1. Aucun calcul TRELLIS.2 lancé à ce stade : rien ne prouve encore qu'il aboutit sur ce pilote.
+
+### Code
+
+| Fichier | Rôle |
+|---|---|
+| `tools/generate_from_photos.py` (nouveau) | commande : 1 ou 2 photos → détourage → moteur → finition Blender → contrôle Godot → `metadata.json` « génératif, non mesuré ». `--engine auto|trellis|triposr`. Deux photos avec TRELLIS.2 : `--angle2` obligatoire (180 = de dos). Avec TripoSR : deux modèles candidats, non fusionnés. |
+| `processing/image_to_3d/matting.py`, `triposr_engine.py`, `trellis_engine.py` (nouveaux) | détourage commun ; TripoSR sur XPU (repli CPU) ; trellis-cli en Vulkan, `--require-gpu`, PNG (`--webp off`), délai maximal 4 h. |
+| `tools/fetch_models.py` (nouveau) | téléchargements à révision figée, reprise, sha256, **pause sous 20 % de batterie sans secteur** (exFAT sans journal). |
+| `processing/monitor.py`, `processing/optimization/finish.py`, `exporters/godot/check.py` (nouveaux) | pic mémoire, finition Blender et contrôle Godot sortis de `smoke_test_chain.py` pour servir aux deux chaînes. Non-régression : chaîne de synthèse complète OK (Blender 16 s, deux GLB acceptés par Godot), `pytest` 8 réussis. |
+
+### Dépôt git
+
+À la demande : `git init`, premier commit, dépôt **public** https://github.com/stefan-cambodia/3dfactory (branche `main`). Exclus : `.venv*`, `third_party/`, poids et GLB (révisions tierces dans le README). Auteur des commits : adresse noreply GitHub, réglée dans la configuration **locale** du dépôt ; la configuration git globale n'est pas modifiée. Premier commit réécrit une fois pour cela (`1cced96` → `5732ce0`, poussé en force sur un dépôt créé quelques minutes plus tôt).
+
+---
+
 ## 2026-12-04, 6 h 00 à 6 h 55 — Détourage du sol
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : le dossier `workspace/_essai_synthetique_4/` que je venais de créer sur le disque externe (copie d'images), déplacé vers le dossier temporaire de session.**
