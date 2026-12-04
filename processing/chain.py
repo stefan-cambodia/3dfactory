@@ -18,6 +18,9 @@ from processing.photogrammetry import colmap_sfm, openmvs
 from processing.segmentation import ground
 
 MAX_DARK_UV = 0.05   # au-delà, la texture est jugée inutilisable (voir textures.uv_texture_check)
+# En deçà, pas de calcul dense : premier lot réel (parc de Kampot, 2026-12-04), 4 photos alignées sur 22, trois
+# vues du lac prises du même endroit et une de la statue, 42 points ; OpenMVS n'en aurait rien tiré d'utile.
+MIN_ALIGNED = 5
 
 
 def dir_size_gib(path: Path) -> float:
@@ -54,8 +57,11 @@ def orientation_args(report: dict) -> list[str]:
 def reconstruct(images: Path, work: Path, report: dict, save, *, threads: int = 12, memory_gb: float = 8,
                 max_image_size: int = 3200, resolution_level: int = 1, refine: bool = False,
                 keep_ground: bool = False, openmvs_crop: bool = False, roi_border: float = 0,
-                single_camera: bool = True, log=print) -> bool:
-    """Alignement (pycolmap), puis nuage dense, maillage, détourage du sol et texture (OpenMVS)."""
+                single_camera: bool = True, align_only: bool = False, log=print) -> bool:
+    """Alignement (pycolmap), puis nuage dense, maillage, détourage du sol et texture (OpenMVS).
+
+    `align_only` s'arrête après l'alignement : il dit quelles photos se raccordent, sans lancer le calcul dense.
+    """
     stages = report.setdefault("stages", {})
     t = time.perf_counter()
     with PeakMemory() as mem:
@@ -72,6 +78,16 @@ def reconstruct(images: Path, work: Path, report: dict, save, *, threads: int = 
         f"erreur {sfm['mean_reprojection_error_px']} px, {sfm['seconds']} s")
     stages["coverage"] = colmap_sfm.camera_coverage(Path(sfm["sparse_model"]))
     log(f"couverture : {stages['coverage']}")
+    save()
+    if align_only:
+        return True
+    if sfm["registered"] < MIN_ALIGNED:
+        sfm["too_few_aligned"] = True
+        save()
+        log(f"ÉCHEC : {sfm['registered']} photo(s) alignée(s) sur {sfm['images']}, il en faut au moins "
+            f"{MIN_ALIGNED} qui se raccordent. Les photos doivent montrer le même objet, chacune recouvrant "
+            "largement sa voisine (un pas de 10 à 15° en tournant autour).")
+        return False
 
     t = time.perf_counter()
     mesh_filter = None

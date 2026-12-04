@@ -4,6 +4,110 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-04, 18 h 00 à 19 h 30 — Premières vraies photos : un tour du parc, pas d'un objet
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune** (hors un dossier d'attente de la commande, que celle-ci crée et retire elle-même).
+
+Reçu : `~/Téléchargements/3dfactory-1-001.zip` (61 Mo), 22 photos HEIC d'un téléphone Samsung Galaxy A56 5G, prises entre 16 h 49 et 16 h 55 dans un parc de Kampot. Le zip est laissé intact. Il a été décompressé dans `cache/zip/3dfactory-1-001/` sur KODAK (62 Mo), puis importé sous l'identifiant `kampot-parc`. La session s'est interrompue vers 18 h 18. Cette entrée a été reconstituée à 18 h 30 à partir des fichiers présents sur le disque.
+
+| Étape | Résultat |
+|---|---|
+| `import`, `analyze` (18 h 03) | 22 photos, 4000×3000, un seul appareil, verdict `ok`, flou médian 0,21 px. Toutes portent une position GPS : elle n'est pas recopiée dans les copies de travail. |
+| `reconstruct --align-only` (18 h 05 à 18 h 09, sur batterie à 95 %) | **4 photos alignées sur 22**, 42 points. Ce sont trois vues du lac prises du même endroit et une vue de la statue, raccordées sans doute par le soleil. Extraction en 2 fils (226 s) pour tenir dans 5 Gio, pic à 4,3 Gio. |
+
+Lecture : les photos font le tour du **parc**, pas d'un objet. On y voit le pavillon (3 photos, sous trois angles éloignés), la statue de la sirène (4 photos, à environ 90° l'une de l'autre), le lac, les jardins, une barque et un portail. La photogrammétrie demande 20 à 40 photos **du même objet**, chacune recouvrant largement sa voisine. Ce lot ne peut donc pas donner de modèle mesuré. L'analyse disait `ok` parce qu'elle juge chaque photo, pas leur recouvrement : c'est le rôle de `--align-only`.
+
+Étalonnage : vraies photos de téléphone, flou 0 à 0,5 px, plus bas que le « net » des vues de synthèse (0,9 px). Aucune photo floue dans ce lot : les seuils restent à éprouver sur un vrai bougé.
+
+### Repli génératif sur deux sujets
+
+Recadrages tirés des copies de travail, sans métadonnées, dans `workspace/kampot-generatif/sources/` :
+
+- statue de face (photo de 16 h 52 01) et de dos (16 h 52 35) ;
+- pavillon depuis deux points (16 h 49 35 et 16 h 50 18).
+
+Détourage automatique (u2net), puis retouche par script (`sources/nettoie.py`) : retrait d'un lampadaire resté derrière la statue et de quelques fils.
+
+Générations de la statue, relancées à 18 h 27 sur batterie (85 %), via `sh lance_statue.sh` :
+
+| Moteur | Durée | Résultat |
+|---|---|---|
+| TripoSR, photo de face | 114 s | Godot accepte les deux GLB (82 654 et 5 000 triangles). Socle et rocher justes, figure grossière, grande queue de poisson presque absente, couleurs assombries. Debout. |
+| TRELLIS.2, photo de face | 602 s, 0,7 Gio pour le processus (mémoire disponible de la machine : 6,9 → 4,8 Gio) | Godot accepte les deux GLB (147 081 et 4 995 triangles). Figure, couronne, lotus et queue reconnaissables. **Debout**, alors que la vue de synthèse était sortie penchée de 54°. Aucune erreur du pilote dans le journal du noyau. |
+| TRELLIS.2, face et dos (dos déclaré à 180°) | 1 042 s, soit 1,7 fois une photo ; 0,7 Gio pour le processus (mémoire disponible : 7,0 → 3,3 Gio) | Godot accepte les deux GLB (140 292 et 4 993 triangles). Debout. Aucune erreur du pilote dans le journal du noyau. |
+
+Batterie : 85 % à 18 h 27, 73 % à 18 h 41.
+
+Comparaison à une photo et à deux, faite à 19 h 25 sur des rendus des quatre côtés (rendus dans le dossier temporaire de session, rien d'écrit dans le projet). Il n'existe pas de vérité mesurée pour cette statue : **c'est un jugement à l'œil, pas une mesure**.
+
+- Avec la photo de dos, la nageoire de la queue prend sa vraie forme, large et en deux lobes, vue de dos comme de profil ; à une photo, elle était plus petite et inventée. La tige du lotus suit mieux la photo.
+- La texture est un peu plus sombre et plus marbrée, et la surface plus bosselée.
+- Le profil reste juste dans les deux cas : socle, rocher, buste, couronne.
+
+Je n'ai pas réglé l'angle de la photo de dos : il est déclaré à 180°, alors que la photo de 16 h 52 35 n'est pas prise exactement à l'opposé.
+
+Le lampadaire derrière la statue, sur la photo de dos, est bien retiré : 0 % de pixels opaques sur sa tête et 2,6 % sur son mât. L'aperçu de l'outil de lecture montre encore le lampadaire parce qu'il ignore la transparence ; c'est le canal alpha qui compte.
+
+### Statue équestre, tirée de la médiathèque (19 h 00 à 19 h 15)
+
+Une génération TRELLIS.2 a été lancée à 19 h 00 sur une photo de la médiathèque privée : un cavalier en bronze sur un haut piédestal, vu de profil. Le découpage ne garde que le cheval et le cavalier. La session s'est interrompue avant que cette étape soit notée ; je n'ai retrouvé aucune trace écrite de la demande. Les fichiers sont dans `workspace/geomedia-monuments/`, sur KODAK. Rien de ce dossier n'entre dans le dépôt ni dans la page de suivi.
+
+| | |
+|---|---|
+| Durée | 862 s, sur batterie ; mémoire disponible au plus bas : 3,3 Gio |
+| Godot | les deux GLB sont acceptés |
+| Taille | 1,00 × 1,00 × 0,88, sans échelle |
+| Forme | cheval et cavalier reconnaissables et cohérents sous les quatre angles, debout ; bras tendu, queue, rênes et tapis de selle doré présents ; crinière en crête dentelée |
+| Défaut | sous les sabots, **une dalle octogonale noire inventée**, absente de la photo : sans doute la bande sombre du bas de la découpe, prise pour un socle |
+
+Batterie : 35 % à 19 h 23, sur batterie.
+
+Redressement automatique essayé et **écarté** : la « pose stable » de trimesh, qui cherche la face d'appui la plus probable, trouve bien la statue de TripoSR debout (5° d'écart), mais couche à 107° celle de TRELLIS.2, pourtant droite. Sur le modèle de synthèse penché de 54°, aucune de ses poses ne correspond au bon redressement. Rien n'a été intégré au code.
+
+### Code
+
+| Fichier | Changement |
+|---|---|
+| `processing/photogrammetry/colmap_sfm.py` | liste des photos de chaque groupe aligné. |
+| `processing/chain.py`, `tools/chantrea_3d.py` | `reconstruct --align-only` : alignement seul, puis dit quelles photos se raccordent. **Nouveau, 18 h 30** : sous 5 photos alignées, arrêt avant OpenMVS, avec un message qui explique la prise de vue ; les groupes sont aussi listés quand la reconstruction échoue. |
+| `processing/image_to_3d/matting.py` | un PNG déjà détouré (fond transparent, retouché à la main) est pris tel quel. |
+| `tools/generate_from_photos.py` | message clair si on lui donne du HEIC, que l'environnement génératif ne lit pas. |
+| `processing/image_analysis/quality.py` | étalonnage noté pour les vraies photos. |
+| `tests/test_matting.py`, `tests/test_chain_guard.py` (nouveaux) | 2 et 3 tests. Suite complète : 43 réussis, 1 sauté. |
+
+Effets de bord : `cache/zip/3dfactory-1-001/` (62 Mo), `input/objects/kampot-parc/` (62 Mo), `workspace/kampot-parc/` (142 Mo), `workspace/kampot-generatif/`, tous sur KODAK.
+
+---
+
+## 2026-12-04, 16 h 27 à 16 h 40 — Entrée vidéo : un tour filmé à la place des photos
+
+**Installations : aucune (ffmpeg 9.1 était déjà là). `sudo` : non utilisé. Suppressions : aucune.**
+
+Demande reçue : suivre la feuille de route. Ses deux premiers points étaient bloqués : essais TRELLIS.2 (portable sur batterie, 28 % à 16 h 27 et en baisse) et essai sur un vrai objet (aucune photo déposée). L'adaptateur 3D Buggy attend deux décisions. Fait à la place : l'entrée vidéo, qui ne demande ni secteur ni décision.
+
+| Fichier | Rôle |
+|---|---|
+| `processing/image_analysis/video.py` (nouveau) | deux passes de ffmpeg, sans fichier intermédiaire. Examen : la vidéo est lue à 6 images par seconde, en petit ; chaque image reçoit une note de netteté et une empreinte. Extraction : la durée est coupée en autant de tranches que d'images voulues (80 par défaut), la plus nette de chaque tranche est gardée, sauf si la caméra n'a pas bougé ; ces images sont relues en pleine taille et écrites en JPEG par Pillow. |
+| `processing/image_analysis/importer.py` | provenance notée dans le manifeste pour une image tirée d'une vidéo (vidéo et instant). |
+| `tools/chantrea_3d.py` | `import <vidéo> [--frames 80] [--sample-fps 6]` ; refus sous 20 % de batterie sans secteur. |
+| `tests/test_video.py` (nouveau) | 6 tests sur de petites vidéos fabriquées par les tests. |
+
+Défaut trouvé en chemin : la première note de netteté (laplacien) ne séparait une image nette de la même, bougée de 17 px, que d'un rapport 2,3, parce qu'un bougé laisse nets les contours qui lui sont parallèles. Remplacée par la dérivée seconde dans quatre directions, en gardant la plus faible.
+
+Vérifié : la plus nette de chaque tranche est bien choisie (jamais une image bougée) et c'est bien elle qui est écrite ; caméra immobile, une seule image gardée ; vidéo de téléphone tenue en portrait, images droites ; vidéo illisible refusée ; import relancé, rien en double ; vidéo d'origine intacte.
+
+Essai sur un cas réaliste : vidéo H.264 fabriquée à partir des 24 vues de synthèse (1600×1200, 5 Mo), importée dans le dossier d'essai `workspace/_essai_cli/` puis analysée, 11 s en tout. Flou des images tirées de la vidéo : 0,90 à 1,00 px, médiane 0,94 ; photos d'origine : 0,89 à 0,99, médiane 0,93.
+
+Non fait ou non vérifié :
+
+- la reconstruction à partir de ces images (calcul lourd, remis à quand le portable sera sur secteur) ;
+- une vraie vidéo de téléphone : compression plus forte, obturateur déroulant, mise au point qui pompe ;
+- la conversion HDR vers SDR : elle s'exécute sur une vidéo marquée HDR fabriquée ici, mais la justesse des couleurs n'est pas vérifiée.
+
+Effet de bord : `input/objects/essai-video/` dans le dossier d'essai sur KODAK (13 Mo). Batterie à 25 % à 16 h 33.
+
+---
+
 ## 2026-12-04, 15 h 40 à 16 h 15 — TRELLIS.2 : premier modèle sur la carte Intel, deux défauts corrigés
 
 **Installations : aucune. `sudo` : non utilisé. Pilote, noyau, Mesa : non touchés. Suppressions : aucune.** Rien n'a été recompilé ; `third_party/` n'est pas modifié.
@@ -57,7 +161,7 @@ Essai rangé dans `workspace/_essai_generatif_trellis_vue135/` sur KODAK (67 Mo)
 
 ### Dépôt git
 
-À la demande, vers 16 h 20 : branche `commande-chantrea-3d` créée à partir de `main`, trois commits (`d9c062a` TripoSR et mesure des modèles générés, `e5912f0` commande `chantrea-3d`, `8d53b57` TRELLIS.2), poussée sur GitHub. Contrôle avant envoi : ni adresse, ni chemin personnel, ni contenu de la médiathèque dans ce qui part. Puis, à la demande (« fusion »), branche fusionnée dans `main` en avance rapide et `main` poussée ; la branche est laissée en place.
+À la demande, vers 16 h 20 : branche `commande-chantrea-3d` créée à partir de `main`, trois commits (`d9c062a` TripoSR et mesure des modèles générés, `e5912f0` commande `chantrea-3d`, `8d53b57` TRELLIS.2), poussée sur GitHub. Contrôle avant envoi : ni adresse, ni chemin personnel, ni contenu de la médiathèque dans ce qui part. Puis, à la demande (« fusion »), branche fusionnée dans `main` en avance rapide et `main` poussée. Enfin, à la demande (« supprime »), branche supprimée en local et sur GitHub, après vérification que tout son contenu est dans `main`.
 
 ---
 

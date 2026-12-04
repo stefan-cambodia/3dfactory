@@ -103,6 +103,14 @@ def main() -> int:
         if not p.is_file():
             print(f"photo introuvable : {p}")
             return 2
+        if p.suffix.lower() in (".heic", ".heif"):
+            try:
+                import pillow_heif
+                pillow_heif.register_heif_opener()
+            except ImportError:
+                print(f"{p.name} : l'environnement génératif ne lit pas le format HEIC. Donner un JPEG ou un PNG, par "
+                      "exemple une copie de travail faite par chantrea-3d (workspace/<id>/images/).")
+                return 2
 
     models = _data_root() / "models"
     os.environ.setdefault("U2NET_HOME", str(models / "rembg"))      # modèle de détourage, sur le disque externe

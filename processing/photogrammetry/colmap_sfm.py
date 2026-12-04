@@ -117,6 +117,9 @@ def run_sfm(image_dir: Path, work_dir: Path, *, threads: int = 16, max_image_siz
         "registered": len(registered),
         "unregistered": sorted(set(names) - set(registered)),
         "models": len(models),
+        # Photos de chaque groupe aligné : plusieurs groupes signifient que le lot ne se raccorde pas d'un seul tenant.
+        "model_images": {name: sorted(img.name for img in rec.images.values() if img.has_pose)
+                         for name, rec in models.items()},
         "points3d": best.num_points3D(),
         "mean_reprojection_error_px": round(best.compute_mean_reprojection_error(), 3),
         "mean_track_length": round(best.compute_mean_track_length(), 2),

@@ -11,7 +11,9 @@ la reconstruction dense travaille) :
   contours le plus net : un arrière-plan flou ne condamne pas une photo dont l'objet est net.
   Étalonnage du 2026-12-04 sur les vues de synthèse (1600×1200) : nettes 0,9 px ; flou gaussien ajouté de 1, 2 et
   3 px → 1,3, 2,2 et 3,2 px ; bougé de 9 px → 3,0 à 3,4 px. Avec un bruit fort (σ = 3 niveaux), l'estimation
-  plafonne vers 2,5 à 3 px. Seuils à revoir sur de vraies photos.
+  plafonne vers 2,5 à 3 px. Premières vraies photos (téléphone, 12 Mpx, le 2026-12-04) : 0 à 0,5 px, parce
+  qu'une photo réduite de 4000 à 1600 px a des contours plus raides que le modèle de l'estimateur ; il n'y avait
+  pas de photo floue dans ce lot, les seuils restent donc à éprouver sur un vrai bougé.
 - quasi-doublons : empreinte de différences 16×16 ; deux vues de synthèse voisines (15°) diffèrent d'au moins
   24 % des bits, une copie réencodée, réduite ou décalée de quelques pixels de 11 % au plus.
 
@@ -261,7 +263,7 @@ def format_report(report: dict) -> str:
     if report.get("sizes"):
         lines.append("tailles : " + ", ".join(f"{w}×{h} ({n})" for w, h, n in report["sizes"]))
     if report.get("median_blur_px") is not None:
-        lines.append(f"flou médian : {report['median_blur_px']} px à l'échelle de travail (net : environ 1 px)")
+        lines.append(f"flou médian : {report['median_blur_px']} px à l'échelle de travail (net : moins de 1 px)")
     for m in report["messages"]:
         lines.append(f"[{m['level']}] {m['text']}")
     for p in report["photos"]:

@@ -9,8 +9,10 @@ Au 2026-12-04 : la commande `chantrea-3d` enchaîne import, analyse des photos, 
 ```
 ./chantrea-3d doctor                                  # outils, disques, mémoire, alimentation
 ./chantrea-3d import ~/photos/objet001                # copie les photos ; les originaux ne sont pas touchés
+./chantrea-3d import ~/videos/tour.mp4 --frames 80    # ou un tour filmé : garde les 80 images les plus nettes
 ./chantrea-3d analyze objet001                        # flou, exposition, doublons, cohérence du lot
 ./chantrea-3d reconstruct objet001                    # alignement, maillage, détourage du sol, texture
+./chantrea-3d reconstruct objet001 --align-only       # seulement dire quelles photos se raccordent
 ./chantrea-3d optimize objet001 --height 0.35         # finition ; hauteur réelle en mètres (ou --longest)
 ./chantrea-3d export objet001 --name "Lampe bleue"    # contrôle Godot et metadata.json
 ./chantrea-3d publish objet001 --category mobilier    # ajout à la bibliothèque et au catalogue
@@ -64,7 +66,7 @@ library/index.json                catalogue de la bibliothèque
 
 ## Chaîne
 
-1. **Import** (`processing/image_analysis/importer.py`) : copie vérifiée par empreinte, doublons exacts écartés, formats JPEG, PNG, HEIC, TIFF, WebP.
+1. **Import** (`processing/image_analysis/importer.py`) : copie vérifiée par empreinte, doublons exacts écartés, formats JPEG, PNG, HEIC, TIFF, WebP. **Ou une vidéo** (`video.py`, avec ffmpeg) : un tour de 30 à 60 s filmé lentement ; la durée est coupée en tranches, l'image la plus nette de chacune est gardée, les passages où la caméra ne bouge pas sont écartés, une vidéo tenue en portrait sort droite. Une vidéo HDR est ramenée en SDR, sans que le rendu des couleurs ait été vérifié sur une vraie vidéo de téléphone.
 2. **Analyse** (`quality.py`) : flou estimé en pixels, par direction, pour voir aussi un bougé ; zones brûlées ou bouchées ; photos presque identiques ; appareil, taille et focale du lot. Une photo illisible ou nettement floue est écartée, le reste est signalé. Moins de 5 photos : arrêt, avec renvoi vers le mode génératif.
 3. **Préparation** (`prepare.py`) : orientation appliquée, conversion en JPEG sRGB, réduction sans déformation, EXIF limité à l'appareil et aux focales.
 4. **Reconstruction** (`processing/chain.py`) : alignement avec pycolmap, nuage dense et maillage avec OpenMVS, détourage du sol, texture avec OpenMVS, contrôle de la texture.
@@ -77,6 +79,8 @@ Les seuils de l'analyse sont étalonnés sur des images de synthèse ; ils seron
 ## Modèle à partir d'une ou deux photos (génératif)
 
 `tools/generate_from_photos.py` (environnement `.venv-gen`) : TripoSR ou TRELLIS.2. La géométrie des faces non vues est inventée et l'échelle inconnue ; chaque sortie est marquée « générée, non mesurée ». Voir l'aide de la commande.
+
+L'objet est détouré automatiquement. Si le détourage garde un élément du décor (un poteau derrière l'objet), on peut le retoucher et donner à la place un PNG à fond transparent : il est pris tel quel. Les photos HEIC ne sont pas lues par cet environnement : donner un JPEG, par exemple une copie de travail de `workspace/<id>/images/`.
 
 ```
 .venv-gen/bin/python -B tools/generate_from_photos.py photo.jpg --engine triposr --out <dossier>

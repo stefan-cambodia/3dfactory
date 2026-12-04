@@ -2,6 +2,7 @@
 """chantrea-3d : des photos d'un objet réel à un modèle 3D prêt pour Godot (photogrammétrie, sur CPU).
 
     chantrea-3d import <dossier ou photos…> [--id objet001]     copie les photos, sans toucher aux originaux
+    chantrea-3d import <vidéo> [--frames 80]                    un tour filmé : garde les images les plus nettes
     chantrea-3d analyze <id>                                    rapport de qualité des photos
     chantrea-3d reconstruct <id>                                alignement, maillage, détourage du sol, texture
     chantrea-3d optimize <id> [--height 0.35 | --longest 1.2]   finition Blender ; dimension réelle en mètres
@@ -72,13 +73,58 @@ def _write(path: Path, data: dict) -> None:
 
 
 # ---------------------------------------------------------------------------------------------------------- import
+def _is_video(path: Path) -> bool:
+    return path.is_file() and path.suffix.lower().lstrip(".") in importer.VIDEO_EXTENSIONS
+
+
+def _video_frames(cfg: dict, a, videos: list[Path], object_id: str) -> tuple[Path, dict, list[dict]]:
+    """Tire les images nettes des vidéos dans un dossier d'attente. Rend ce dossier, les provenances, les rapports."""
+    from processing.image_analysis import video
+
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        raise Stop("ffmpeg et ffprobe sont nécessaires pour lire une vidéo")
+    power = preflight.power()
+    floor = cfg["resources"].get("min_battery_percent", 20)
+    if power["on_ac"] is False and power["battery_percent"] is not None and power["battery_percent"] < floor:
+        raise Stop(f"batterie à {power['battery_percent']} % sans secteur : pas d'extraction de vidéo vers le disque "
+                   "de données (exFAT, sans journal). Brancher le chargeur.")
+    staging = cfg["paths"]["cache"] / "video_frames" / object_id
+    if staging.is_dir():   # reste d'un import interrompu : images que cette commande avait elle-même extraites
+        shutil.rmtree(staging)
+    origins, reports = {}, []
+    for path in videos:
+        try:
+            report = video.frames_from_video(path, staging, count=a.frames, sample_fps=a.sample_fps)
+        except (ValueError, RuntimeError) as exc:
+            raise Stop(str(exc)) from None
+        for frame in report["frames"]:
+            origins[frame["name"]] = {"video": path.name, "time_s": frame["time_s"]}
+        reports.append({k: v for k, v in report.items() if k != "frames"} | {"kept": len(report["frames"])})
+    return staging, origins, reports
+
+
 def cmd_import(cfg: dict, a) -> int:
     _guard(cfg, a, heavy=False)
     sources = [Path(s) for s in a.sources]
-    object_id = importer.slugify(a.id or (sources[0].name if sources[0].is_dir() else sources[0].parent.name))
+    first = sources[0]
+    object_id = importer.slugify(a.id or (first.name if first.is_dir() else first.stem if _is_video(first)
+                                          else first.parent.name))
     a.id = object_id
     accepted = {e.lower() for e in cfg["images"]["accepted_formats"]}
-    manifest = importer.import_photos(sources, _dirs(cfg, object_id)[0], accepted, object_id=object_id)
+    videos = [s for s in sources if _is_video(s)]
+    staging, origins, video_reports = None, None, []
+    if videos:
+        staging, origins, video_reports = _video_frames(cfg, a, videos, object_id)
+        sources = [s for s in sources if not _is_video(s)] + [staging]
+    try:
+        manifest = importer.import_photos(sources, _dirs(cfg, object_id)[0], accepted, object_id=object_id,
+                                          origins=origins)
+    finally:
+        if staging is not None and staging.is_dir():
+            shutil.rmtree(staging)   # dossier d'attente de cette commande : les images sont dans original/
+    if video_reports and manifest["photos"]:
+        manifest.setdefault("videos", []).extend(video_reports)
+        _write(_dirs(cfg, object_id)[0] / importer.MANIFEST, manifest)
     last = manifest["last_import"]
     print(f"objet « {object_id} » : {len(last['added'])} photo(s) ajoutée(s), {len(manifest['photos'])} au total")
     for d in last["duplicates"]:
@@ -177,14 +223,27 @@ def cmd_reconstruct(cfg: dict, a) -> int:
         ok = chain.reconstruct(work / "images", work, report, lambda: _write(report_path, report), threads=threads,
                                memory_gb=memory, max_image_size=cfg["images"]["max_side_px"],
                                resolution_level=a.resolution_level, refine=a.refine, keep_ground=a.keep_ground,
-                               single_camera=analysis["single_camera"])
+                               single_camera=analysis["single_camera"], align_only=a.align_only)
     report["reconstruct_seconds"] = round(time.perf_counter() - t, 1)
-    report["reconstructed"] = ok
+    report["reconstructed"] = ok and not a.align_only
     _write(report_path, report)
+    sfm = report["stages"].get("sfm", {})
+    partial = sfm.get("ok") and sfm["registered"] < sfm["images"]
+    if sfm.get("ok") and (a.align_only or sfm.get("models", 1) > 1 or not ok):
+        groups = sorted(sfm.get("model_images", {}).values(), key=len, reverse=True)
+        print(f"photos alignées : {sfm['registered']} sur {sfm['images']}, en {len(groups)} groupe(s)")
+        for i, names in enumerate(groups, start=1):
+            print(f"  groupe {i} ({len(names)} photos) : " + ", ".join(names))
+        alone = sorted(set(sfm.get("unregistered", [])) - {n for g in groups for n in g})
+        if alone:
+            print(f"  dans aucun groupe ({len(alone)}) : " + ", ".join(alone))
     if not ok:
         return 1
-    sfm = report["stages"]["sfm"]
-    if sfm["registered"] < sfm["images"]:
+    if a.align_only:
+        print(f"alignement seul terminé en {report['reconstruct_seconds']} s. Pour la suite : "
+              f"chantrea-3d reconstruct {a.id}")
+        return 0
+    if partial and sfm.get("models", 1) == 1:   # sinon déjà listées avec les groupes
         print(f"attention : {sfm['images'] - sfm['registered']} photo(s) non alignée(s) : "
               + ", ".join(sfm["unregistered"]))
     gap = report["stages"]["coverage"]["largest_azimuth_gap_deg"]
@@ -399,6 +458,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--refine", action="store_true", help="affinage du maillage par OpenMVS (long)")
         p.add_argument("--keep-ground", action="store_true", help="ne pas retirer le sol")
         p.add_argument("--all-photos", action="store_true", help="garder aussi les photos écartées par l'analyse")
+        p.add_argument("--align-only", action="store_true",
+                       help="s'arrêter après l'alignement : dit quelles photos se raccordent entre elles")
         p.add_argument("--restart", action="store_true",
                        help="refaire depuis l'alignement (à utiliser aussi après un changement d'option)")
         p.add_argument("--force", action="store_true", help="passer outre l'analyse bloquante ou la mémoire juste")
@@ -409,9 +470,15 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--game-triangles", type=int, default=5000)
         p.add_argument("--game-texture", type=int, default=1024)
 
-    p = sub.add_parser("import", help="copier les photos d'un objet")
-    p.add_argument("sources", nargs="+", help="dossier de photos, ou photos")
-    p.add_argument("--id", help="identifiant de l'objet (défaut : nom du dossier)")
+    def import_options(p):
+        p.add_argument("--frames", type=int, default=80, help="vidéo : nombre d'images à garder (défaut 80)")
+        p.add_argument("--sample-fps", type=float, default=6.0,
+                       help="vidéo : images examinées par seconde pour choisir les plus nettes (défaut 6)")
+
+    p = sub.add_parser("import", help="copier les photos d'un objet, ou tirer les images nettes d'une vidéo")
+    p.add_argument("sources", nargs="+", help="dossier de photos, photos, ou vidéo d'un tour de l'objet")
+    p.add_argument("--id", help="identifiant de l'objet (défaut : nom du dossier ou de la vidéo)")
+    import_options(p)
     p.set_defaults(func=cmd_import)
     p = sub.add_parser("analyze", help="rapport de qualité des photos")
     p.add_argument("id")
@@ -439,6 +506,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("sources", nargs="+")
     p.add_argument("--id")
     p.add_argument("--name")
+    import_options(p)
     reconstruct_options(p)
     optimize_options(p)
     p.set_defaults(func=cmd_run)

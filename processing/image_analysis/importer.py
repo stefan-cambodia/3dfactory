@@ -45,7 +45,7 @@ def list_sources(sources: list[Path], accepted: set[str]) -> tuple[list[Path], l
             if ext in accepted:
                 files.append(p)
             elif ext in VIDEO_EXTENSIONS:
-                ignored.append({"file": p.name, "reason": "vidéo : pas encore prise en charge"})
+                ignored.append({"file": p.name, "reason": "vidéo : la donner elle-même à la commande import"})
             else:
                 ignored.append({"file": p.name, "reason": "format non accepté"})
     return files, ignored
@@ -87,10 +87,12 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def import_photos(sources: list[Path], object_dir: Path, accepted: set[str], *, object_id: str, log=print) -> dict:
+def import_photos(sources: list[Path], object_dir: Path, accepted: set[str], *, object_id: str,
+                  origins: dict[str, dict] | None = None, log=print) -> dict:
     """Copie les photos de `sources` (dossiers ou fichiers) dans `object_dir/original/` et tient le manifeste.
 
-    Relancé sur un objet existant, il n'ajoute que les photos nouvelles.
+    Relancé sur un objet existant, il n'ajoute que les photos nouvelles. `origins` donne, par nom de fichier,
+    la provenance à noter à la place du chemin de la source (image tirée d'une vidéo : vidéo et instant).
     """
     object_dir = Path(object_dir)
     original = object_dir / "original"
@@ -116,6 +118,9 @@ def import_photos(sources: list[Path], object_dir: Path, accepted: set[str], *, 
             (original / name).unlink()
             raise OSError(f"{src.name} a changé pendant la copie")
         entry = {"name": name, "source": str(src.resolve()), "bytes": size, "sha256": digest, "imported": now}
+        if origins and src.name in origins:
+            entry.pop("source")
+            entry["origin"] = origins[src.name]
         manifest["photos"].append(entry)
         known_hashes[digest] = name
         used_names.add(name.lower())
