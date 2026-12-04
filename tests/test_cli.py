@@ -97,6 +97,8 @@ def _fake_report() -> dict:
             "blender": "5.3.0", "bbox_size": [0.4, 0.3, 0.35], "high_triangles": 200000, "game_triangles": 5000,
             "textures_high": [[4096, 4096]], "textures_game": [[1024, 1024]], "high_glb_bytes": 9000000,
             "game_glb_bytes": 400000,
+            "collision": {"type": "convex", "points": [[0, 0, 0], [0.4, 0, 0], [0, 0.35, 0], [0, 0, 0.3]],
+                          "faces": 4, "outside_max": 0.0},
             "scale": {"known": True, "factor": 0.17, "basis": "hauteur au-dessus du sol", "metres": 0.35}}},
         "godot": {"model_high.glb": {"ok": True, "godot": "4.7.2-stable"},
                   "model_game.glb": {"ok": True, "godot": "4.7.2-stable", "size": [0.4, 0.35, 0.3]}}}}
@@ -110,6 +112,7 @@ def test_metadata_and_publish(tmp_path):
     assert meta["measured"] is True and meta["scale"]["known"] and meta["unit"] == "m"
     assert meta["size"] == {"x": 0.4, "y": 0.35, "z": 0.3} and meta["collision_hint"]["center"] == [0.0, 0.175, 0.0]
     assert meta["photos"] == {"imported": 26, "used": 24, "aligned": 24}
+    assert meta["collision"]["type"] == "convex" and len(meta["collision"]["points"]) == 4   # enveloppe de la finition
     assert str(Path.home()) not in json.dumps(meta)                   # aucun chemin personnel dans la fiche
     (export / "metadata.json").write_text(json.dumps(meta))
 
@@ -134,7 +137,9 @@ def test_unknown_scale_and_failed_godot_check(tmp_path):
     report = _fake_report()
     report["stages"]["blender"]["stats"]["scale"] = {"known": False}
     report["stages"]["godot"]["model_game.glb"]["ok"] = False
+    del report["stages"]["blender"]["stats"]["collision"]         # finition faite avant l'enveloppe convexe
     meta = library.build_metadata("x", report)
+    assert meta["collision"] is None
     assert meta["scale"]["known"] is False and "inconnue" in meta["unit"] and meta["scale"]["note"]
     export = tmp_path / "export"
     export.mkdir()

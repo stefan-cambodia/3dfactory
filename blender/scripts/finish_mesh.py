@@ -5,7 +5,8 @@
         [--game-texture-dir <dossier de textures déjà réduites>] [--up x,y,z] [--ground-offset d] \
         [--scale-height <mètres> | --scale-longest <mètres>]
 
-Écrit dans <dossier> : model_high.glb, model_game.glb, preview.png, mesh_stats.json.
+Écrit dans <dossier> : model_high.glb, model_game.glb, preview.png, mesh_stats.json (avec, sous « collision »,
+l'enveloppe convexe simplifiée de la version jeu).
 
 Première version, volontairement simple :
 - nettoyage : sommets fusionnés, morceaux isolés retirés, normales cohérentes ;
@@ -39,7 +40,7 @@ def _args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     opts = {"input": None, "out": None, "game-triangles": 5000, "game-texture": 1024, "min-island-ratio": 0.02,
             "game-texture-dir": None, "up": None, "ground-offset": None, "scale-height": None,
-            "scale-longest": None}
+            "scale-longest": None, "collision-points": 128}
     i = 0
     while i < len(argv):
         key = argv[i].lstrip("-")
@@ -52,6 +53,7 @@ def _args():
     opts["game-triangles"] = int(opts["game-triangles"])
     opts["game-texture"] = int(opts["game-texture"])
     opts["min-island-ratio"] = float(opts["min-island-ratio"])
+    opts["collision-points"] = int(opts["collision-points"])
     if opts["up"]:
         opts["up"] = Vector([float(v) for v in opts["up"].split(",")]).normalized()
     if opts["ground-offset"] is not None:
@@ -112,6 +114,49 @@ def _images(obj):
                 if node.type == "TEX_IMAGE" and node.image and node.image not in out:
                     out.append(node.image)
     return out
+
+
+def _convex_collision(obj, max_points=128):
+    """Enveloppe convexe simplifiée du modèle, pour une forme de collision (ConvexPolygonShape3D de Godot).
+
+    Points d'appui du maillage dans des directions réparties sur la sphère (spirale de Fibonacci) : ce sont des
+    sommets du modèle, donc l'enveloppe qu'ils forment reste à l'intérieur de la vraie enveloppe convexe et un peu
+    du modèle en dépasse. `outside_max` : la plus grande distance d'un sommet au-delà du plan d'une face, mesurée
+    face par face ; c'est un minorant de l'écart (près d'une arête ou d'un coin, il peut être un peu plus grand).
+    Sur le rocher de synthèse (2,5 m) : 64 points → 10 cm, 128 → 5 cm, 256 → 2 cm. Points dans les axes du GLB.
+    Écrite dans la fiche plutôt que dans le GLB : les suffixes « -colonly » de Godot ne valent qu'à l'import dans
+    l'éditeur ; un jeu qui charge le GLB pendant la partie afficherait l'enveloppe comme un maillage.
+    """
+    verts = [obj.matrix_world @ v.co for v in obj.data.vertices]
+    if len(verts) < 4:
+        return None
+    golden = math.pi * (3.0 - math.sqrt(5.0))
+    count = max_points * 2
+    while True:
+        chosen = {}
+        for i in range(count):
+            z = 1.0 - 2.0 * (i + 0.5) / count
+            r = math.sqrt(max(0.0, 1.0 - z * z))
+            d = Vector((math.cos(golden * i) * r, math.sin(golden * i) * r, z))
+            best = max(range(len(verts)), key=lambda k: verts[k].dot(d))
+            chosen[best] = verts[best]
+        if len(chosen) <= max_points or count <= 8:
+            break
+        count = int(count * 0.8)
+    bm = bmesh.new()
+    for p in chosen.values():
+        bm.verts.new(p)
+    hull = bmesh.ops.convex_hull(bm, input=bm.verts)
+    faces = [f for f in hull["geom"] if isinstance(f, bmesh.types.BMFace)]
+    planes = []
+    for f in faces:
+        f.normal_update()
+        planes.append((f.normal.copy(), f.normal.dot(f.verts[0].co)))
+    kept = [v.co.copy() for v in bm.verts if v.link_faces]
+    bm.free()
+    outside = max((max(n.dot(v) - d for n, d in planes) for v in verts), default=0.0) if planes else 0.0
+    return {"type": "convex", "points": [[round(p.x, 4), round(p.z, 4), round(-p.y, 4)] for p in kept],
+            "faces": len(faces), "outside_max": round(max(0.0, outside), 4)}
 
 
 def _export(path, obj):
@@ -281,6 +326,9 @@ def main():
         else:
             stats["game_texture_source"].append("texture d'origine")
     stats["game_triangles"] = _triangles(obj)
+    t2 = time.perf_counter()
+    stats["collision"] = _convex_collision(obj, o["collision-points"])
+    stats["timings_s"]["collision"] = round(time.perf_counter() - t2, 2)
     stats["textures_game"] = [[im.size[0], im.size[1]] for im in images]
     stats["game_glb_bytes"] = _export(os.path.join(out, "model_game.glb"), obj)
     stats["timings_s"]["export_game"] = round(time.perf_counter() - t, 2)

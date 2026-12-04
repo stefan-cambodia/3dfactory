@@ -62,6 +62,8 @@ def build_metadata(object_id: str, report: dict, *, name: str | None = None, ana
         "origin": "au niveau du sol, au centre de l'emprise",
         # Boîte englobante, pour une collision simple ; à affiner par jeu.
         "collision_hint": {"type": "box", "size": [size[0], size[1], size[2]], "center": [0.0, round(size[1] / 2, 4), 0.0]},
+        # Enveloppe convexe simplifiée (≤ 128 points, axes du GLB), de quoi faire un ConvexPolygonShape3D.
+        "collision": stats.get("collision"),
         "files": dict(FILES),
         "triangles": {"high": stats.get("high_triangles"), "game": stats.get("game_triangles")},
         "textures": {"high": stats.get("textures_high"), "game": stats.get("textures_game")},

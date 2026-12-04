@@ -206,11 +206,19 @@ def generated_models(cfg: dict) -> list[dict]:
                     "photos": len(meta.get("source_photos", [])), "azimuths": meta.get("azimuths_deg"),
                     "triangles": meta.get("triangles"), "created": meta.get("created"),
                     "warning": meta.get("warning"), "seconds": round(seconds) or None,
+                    "collision": _collision_summary(meta.get("collision")),
                     "files": {k: f"{rel}/{v}" for k, v in (meta.get("files") or {}).items()
                               if (d / v).is_file()},
                     "inputs": [f"{rel}/{p.name}" for p in sorted(d.glob("input_*.png"))]})
     out.sort(key=lambda m: m.get("created") or "", reverse=True)
     return out
+
+
+def _collision_summary(col: dict | None) -> dict | None:
+    """Ce que la page affiche de l'enveloppe de collision (sans la liste des points)."""
+    if not col:
+        return None
+    return {"type": col.get("type"), "points": len(col.get("points", [])), "outside_max": col.get("outside_max")}
 
 
 def library(cfg: dict) -> dict:

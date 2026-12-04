@@ -4,6 +4,68 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-04, 22 h 10 à 22 h 25 — Enveloppe de collision des modèles
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+Point de la feuille de route : la finition pour le jeu. Fait : une forme de collision.
+
+| Fichier | Changement |
+|---|---|
+| `blender/scripts/finish_mesh.py` | `_convex_collision` : enveloppe convexe simplifiée de la version jeu. Les points sont les sommets les plus avancés dans des directions réparties sur la sphère ; leur enveloppe est calculée par Blender. 128 points au plus (option `--collision-points`), dans les axes du GLB. Écrite dans `mesh_stats.json`, clé `collision` ; calcul en 0,1 à 0,4 s. |
+| `exporters/library.py`, `tools/generate_from_photos.py` | l'enveloppe passe dans `metadata.json`, pour la photogrammétrie comme pour les modèles générés, à côté de la boîte englobante. |
+| `gui/server.py`, `gui/index.html` | la fiche d'un modèle indique son enveloppe. |
+| `tests/test_cli.py` | l'enveloppe est dans la fiche, et une fiche plus ancienne, sans enveloppe, reste lisible. Suite : 48 réussis, 1 sauté. |
+
+Choix : l'enveloppe est **dans la fiche, pas dans le GLB**. Les suffixes de nom reconnus par Godot (`-colonly`, `-convcolonly`) ne valent qu'à l'import dans l'éditeur. Un jeu qui chargerait le GLB pendant la partie afficherait l'enveloppe comme un maillage.
+
+Mesures. Comme l'enveloppe ne garde que certains sommets du modèle, celui-ci en dépasse un peu. L'écart est mesuré face par face : c'est une borne basse, il peut être un peu plus grand près d'une arête.
+
+| Modèle | 64 points | 128 points (retenu) | 256 points |
+|---|---|---|---|
+| Rocher de synthèse, 2,5 m | 10 cm | 5,3 cm (115 points, 226 faces) | 1,9 cm |
+| Hippocampe, 1 unité de haut | 1,6 cm | 0,3 cm (43 points) | — |
+
+Vérifié dans Godot 4.7.2 sans interface (script d'essai dans le dossier temporaire de session) : une `ConvexPolygonShape3D` faite de ces points, posée dans une `StaticBody3D`, est touchée par trois rayons lancés de face, de côté et d'en haut, aux bons endroits.
+
+Finition refaite avec l'enveloppe, sans relancer de calcul lourd :
+
+- l'hippocampe, par `--finish-only` ;
+- l'objet d'essai `essai-video`, par `optimize` puis `export`.
+
+Niveaux de détail : non faits ici. Godot les calcule lui-même à l'import d'un GLB.
+
+Effets de bord : `~/.local/share/godot/app_userdata/collision-probe/` (un journal de Godot, quelques Kio), et des essais de finition dans le dossier temporaire de session.
+
+---
+
+## 2026-12-04, 21 h 55 à 22 h 10 — Entrée vidéo validée de bout en bout sur synthèse
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+Mémoire disponible remontée à 6,5 Gio, au-dessus du seuil : l'essai lourd en attente a tourné **sans rien forcer**. Il a été lancé depuis une interface d'essai (port 8797) ouverte sur `workspace/_essai_cli/`, sur batterie (65 %).
+
+| Étape | Résultat |
+|---|---|
+| Reconstruction de `essai-video` (24 images tirées de la vidéo H.264 de synthèse) | 137,6 s ; **24 images alignées sur 24**, 1 208 points, erreur 0,79 px (photos d'origine : 1 262 points, 0,74 px) ; sol trouvé ; texture sans zone noire |
+| Finition, hauteur 2,0475 m | 2,55 × 2,06 m au sol, 2,02 m de haut |
+| Export | Godot accepte les deux GLB (227 765 et 4 999 triangles) |
+| Mémoire disponible au plus bas | 3,3 Gio (les autres programmes compris) |
+| Batterie | 65 → 64 % |
+
+Mesure contre la vérité (`tools/compare_to_truth.py`). Comme la vidéo défile à 2 images par seconde, l'image à 0,5 × i s correspond à la vue i ; la vérité a été renommée en conséquence dans un dossier du dossier temporaire de session. Rapport copié dans `workspace/essai-video/truth_report.json` du dossier d'essai.
+
+| | Vidéo | Photos (même objet, 4/12) |
+|---|---|---|
+| Précision médiane | 2,1 mm (0,08 %) | 1,9 mm |
+| F-score à 1 % / 2 % / 5 % | 0,970 / 0,977 / 0,988 | — |
+| Complétude à 2 % | 95,8 % | 96 % |
+| Version jeu (4 825 triangles sur l'objet) | 2,1 mm, complétude 95,6 % | — |
+
+**L'entrée vidéo donne la même fidélité que les photos**, sur une vidéo propre. Reste à voir une vraie vidéo de téléphone : compression plus forte, obturateur déroulant, mise au point qui varie.
+
+---
+
 ## 2026-12-04, 21 h 10 à 21 h 35 — Photos des zips des derniers jours ; hippocampe généré
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.** Un téléchargement imprévu, voir plus bas.

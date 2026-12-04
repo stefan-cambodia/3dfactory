@@ -64,6 +64,7 @@ def _metadata(d: Path, *, engine: str, license_: str, commit, photos, azimuths, 
             "up_axis": "+Y (glTF)", "files": {"high": "export/model_high.glb", "game": "export/model_game.glb",
                                               "preview": "export/preview.png"},
             "triangles": {"high": stats.get("high_triangles"), "game": stats.get("game_triangles")},
+            "collision": stats.get("collision"),
             "created": time.strftime("%Y-%m-%d %H:%M:%S")}
     meta.update(extra or {})
     (d / "metadata.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")

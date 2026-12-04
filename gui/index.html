@@ -719,7 +719,14 @@ function metaCard(m) {
     el("dt", { text: "Photos" }), el("dd", { text: m.photos ? `${m.photos.used} utilisées, ${m.photos.aligned} alignées sur ${m.photos.imported}` : "—" }),
     el("dt", { text: "Reprojection" }), el("dd", { text: q.reprojection_error_px != null ? fmt(q.reprojection_error_px, 2) + " px" : "—" }),
     el("dt", { text: "Angle manquant" }), el("dd", { text: q.largest_azimuth_gap_deg != null ? fmt(q.largest_azimuth_gap_deg, 0) + "°" : "—" }),
+    el("dt", { text: "Collision" }), el("dd", { text: collisionText(m.collision && { points: m.collision.points.length, outside_max: m.collision.outside_max }, m.unit === "m") }),
     el("dt", { text: "Chaîne" }), el("dd", { class: "mono", text: Object.values(m.pipeline || {}).join(" · ") })));
+}
+
+function collisionText(c, metres) {
+  if (!c) return "boîte englobante seulement (finition antérieure à l'enveloppe)";
+  const gap = metres ? `${fmt(c.outside_max * 100, 1)} cm` : `${fmt(c.outside_max, 3)} u`;
+  return `enveloppe convexe de ${c.points} points ; le modèle en dépasse d'environ ${gap} (mesuré face par face)`;
 }
 
 function generatedView(g) {
@@ -738,6 +745,7 @@ function generatedView(g) {
           el("dt", { text: "Photos" }), el("dd", { text: `${g.photos}${g.azimuths?.length > 1 ? ` (angles ${g.azimuths.map(x => fmt(x, 0) + "°").join(", ")})` : ""}` }),
           el("dt", { text: "Durée" }), el("dd", { text: g.seconds ? `${fmt(g.seconds / 60, 1)} min` : "—" }),
           el("dt", { text: "Triangles" }), el("dd", { text: g.triangles ? `${fmt(g.triangles.high, 0)} (complet), ${fmt(g.triangles.game, 0)} (jeu)` : "—" }),
+          el("dt", { text: "Collision" }), el("dd", { text: collisionText(g.collision, false) }),
           el("dt", { text: "Créé" }), el("dd", { text: g.created || "—" }))),
         el("div", { class: "card" }, el("h3", { text: "Photos détourées données au moteur" }),
           el("div", { class: "inputs" }, g.inputs.map(p => el("img", { src: dataUrl(p), alt: "", loading: "lazy" })))))));
