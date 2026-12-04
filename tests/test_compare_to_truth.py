@@ -52,3 +52,18 @@ def test_umeyama_recovers_similarity():
     dst = 3.7 * (r @ src.T).T + np.array([1.0, -2.0, 0.5])
     s, r2, t = _umeyama(src, dst)
     assert abs(s - 3.7) < 1e-9 and np.allclose(r2, r) and np.allclose(t, [1.0, -2.0, 0.5])
+
+
+def test_upright_alignment_recovers_yaw_and_scale():
+    """Recalage « debout » des modèles générés : un nuage tourné de 70° autour de Z, mis à l'échelle 0,4 et
+    déplacé, est ramené sur l'original."""
+    import compare_generated_to_truth as cg
+
+    rng = np.random.default_rng(0)
+    truth = rng.normal(size=(3000, 3)) * np.array([2.0, 1.0, 0.6])     # anisotrope : yaw identifiable
+    r = cg._yaw(70.0)
+    gen = (0.4 * (r @ truth.T)).T + np.array([5.0, -2.0, 1.0])
+    s, r_est, t, err, _ = cg.align_to_truth(gen, truth, upright=True, iterations=30, starts=8)
+    assert abs(s - 2.5) < 0.01
+    assert abs(r_est[2, 2] - 1.0) < 1e-9
+    assert err < 1e-3

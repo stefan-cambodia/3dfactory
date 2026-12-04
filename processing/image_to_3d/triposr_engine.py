@@ -52,9 +52,19 @@ class TripoSR:
 
         self.device = pick_device(device)
         t = time.perf_counter()
-        self.model = TSR.from_pretrained(str(model_dir), config_name="config.yaml", weight_name="model.ckpt")
+        self.model = _load_tsr(TSR, Path(model_dir))
         self.model.renderer.set_chunk_size(chunk_size)
         self.model.to(self.device)
+        # bake_texture de TripoSR crée les positions sur le CPU et lit le résultat par .numpy() : il ne marche
+        # que si tout est sur le CPU. On envoie les positions sur le périphérique du modèle et on rapatrie.
+        renderer = self.model.renderer
+        query = renderer.query_triplane
+
+        def query_on_device(decoder, positions, triplane):
+            out = query(decoder, positions.to(triplane.device), triplane)
+            return {k: v.cpu() if hasattr(v, "cpu") else v for k, v in out.items()}
+
+        renderer.query_triplane = query_on_device
         self.load_seconds = round(time.perf_counter() - t, 1)
         self.torch = torch
         self.commit = _git_commit(TRIPOSR_DIR)
@@ -92,9 +102,11 @@ class TripoSR:
         bake = bake_texture(mesh, self.model, scene_codes[0], texture_resolution)
         timings["texture_s"] = round(time.perf_counter() - t, 1)
         vertices = mesh.vertices[bake["vmapping"]]
-        write_obj(out_dir / "mesh.obj", vertices, bake["indices"], bake["uvs"], "texture.png")
-        Image.fromarray((bake["colors"] * 255.0).astype(np.uint8)).transpose(Image.FLIP_TOP_BOTTOM).save(
-            out_dir / "texture.png")
+        write_obj(out_dir / "mesh.obj", vertices, bake["indices"], bake["uvs"], "texture.jpg")
+        # JPEG écrit par Pillow : Blender l'exporte tel quel. Un PNG serait réencodé en JPEG par Blender, avec
+        # un profil ICC que Godot 4.7.2 refuse (voir processing/optimization/textures.py).
+        rgb = (np.clip(bake["colors"][:, :, :3], 0, 1) * 255.0 + 0.5).astype(np.uint8)
+        Image.fromarray(rgb).transpose(Image.FLIP_TOP_BOTTOM).save(out_dir / "texture.jpg", "JPEG", quality=92)
         result = {"device": self.device, "timings": timings, "vertices": int(len(vertices)),
                   "triangles": int(len(bake["indices"])), "mc_resolution": mc_resolution,
                   "texture_resolution": texture_resolution}
@@ -105,6 +117,41 @@ class TripoSR:
     def _sync(self):
         if self.device == "xpu":
             self.torch.xpu.synchronize()
+
+
+# transformers 5 a renommé les couches du ViT ; les poids de TripoSR portent les noms de transformers 4.
+_VIT_RENAMES = (
+    (".encoder.layer.", ".layers."),
+    (".attention.attention.query.", ".attention.q_proj."),
+    (".attention.attention.key.", ".attention.k_proj."),
+    (".attention.attention.value.", ".attention.v_proj."),
+    (".attention.output.dense.", ".attention.o_proj."),
+    (".intermediate.dense.", ".mlp.fc1."),
+    (".output.dense.", ".mlp.fc2."),
+)
+
+
+def _load_tsr(TSR, model_dir: Path):
+    """TSR.from_pretrained, avec les clés du ViT renommées si la version de transformers l'exige.
+    Chargement strict : une seule clé manquante ou en trop fait échouer."""
+    import torch
+    from omegaconf import OmegaConf
+
+    cfg = OmegaConf.load(model_dir / "config.yaml")
+    OmegaConf.resolve(cfg)
+    model = TSR(cfg)
+    ckpt = torch.load(model_dir / "model.ckpt", map_location="cpu", weights_only=True)
+    expected = set(model.state_dict())
+    if not set(ckpt) <= expected:
+        renamed = {}
+        for k, v in ckpt.items():
+            if k.startswith("image_tokenizer.model.") and k not in expected:
+                for a, b in _VIT_RENAMES:
+                    k = k.replace(a, b)
+            renamed[k] = v
+        ckpt = renamed
+    model.load_state_dict(ckpt, strict=True)
+    return model
 
 
 def write_obj(path: Path, vertices, faces, uvs, texture_name: str) -> None:
