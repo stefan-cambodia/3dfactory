@@ -55,6 +55,10 @@ Pas fait non plus : l'essai à deux photos (12 min de GPU de plus), et tout essa
 
 Essai rangé dans `workspace/_essai_generatif_trellis_vue135/` sur KODAK (67 Mo).
 
+### Dépôt git
+
+À la demande, vers 16 h 20 : branche `commande-chantrea-3d` créée à partir de `main`, trois commits (`d9c062a` TripoSR et mesure des modèles générés, `e5912f0` commande `chantrea-3d`, `8d53b57` TRELLIS.2), poussée sur GitHub. `main` n'est pas modifiée. Contrôle avant envoi : ni adresse, ni chemin personnel, ni contenu de la médiathèque dans ce qui part.
+
 ---
 
 ## 2026-12-04, 15 h 15 à 15 h 45 — Import, analyse et préparation des photos ; commande `chantrea-3d` ; échelle ; bibliothèque
