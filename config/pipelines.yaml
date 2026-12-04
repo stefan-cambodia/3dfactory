@@ -1,0 +1,42 @@
+# Chantrea 3D Factory — moteurs de reconstruction
+# Chaque moteur respecte la même interface : on peut en changer sans réécrire le reste.
+# État au 2026-12-03 : rien n'est installé.
+
+default: photogrammetry_cpu
+
+pipelines:
+  photogrammetry_cpu:
+    kind: photogrammetry
+    description: Alignement pycolmap puis dense, maillage et texture OpenMVS, tout sur CPU.
+    status: à installer
+    stages:
+      - id: sfm
+        tool: pycolmap            # 4.2.1, roue PyPI, BSD-3
+        device: cpu
+      - id: dense
+        tool: openmvs.DensifyPointCloud   # 2.4.0, AGPL-3, appelé en programme séparé
+        device: cpu
+      - id: mesh
+        tool: openmvs.ReconstructMesh
+        device: cpu
+      - id: refine
+        tool: openmvs.RefineMesh
+        device: cpu
+        optional: true
+      - id: texture
+        tool: openmvs.TextureMesh
+        device: cpu
+
+  image_to_3d:
+    kind: generative
+    description: Emplacement prévu pour un moteur génératif. Complément, jamais garantie de fidélité.
+    status: non installé
+    candidates:                   # à essayer réellement avant toute adoption
+      - sf3d_cpu
+      - triposr_cpu
+      - trellis2_cpp_vulkan
+
+rejected:
+  colmap_dense: stéréo dense réservée à CUDA ou AMD HIP
+  meshroom: cartes de profondeur réservées à CUDA
+  gaussian_splatting: rastériseurs CUDA, pas de maillage

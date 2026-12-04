@@ -1,0 +1,8 @@
+; Projet Godot minimal : sert seulement à lancer tools/godot_check_glb.gd sans interface.
+config_version=5
+
+[application]
+config/name="chantrea-3d-factory-probe"
+
+[debug]
+file_logging/enable_file_logging=false

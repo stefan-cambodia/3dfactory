@@ -1,0 +1,11 @@
+# Chantrea 3D Factory — dépendances directes de la version 1 (Python 3.14)
+# Installées et vérifiées le 2026-12-03. Versions exactes de tout l'environnement : requirements/lock.txt
+pycolmap==4.2.1                    # alignement des photos sur CPU (BSD-3)
+opencv-python-headless==5.1.0.95   # analyse d'images (Apache-2.0)
+numpy==2.5.5
+pillow==13.0.0
+pillow-heif==1.9.0                 # lecture des photos HEIC
+psutil==7.2.2                      # mesures de mémoire et de charge
+pyyaml==6.0.4                      # fichiers de configuration
+trimesh==5.2.2                     # lecture et contrôle de maillages (MIT)
+pytest==9.2.0                      # tests

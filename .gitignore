@@ -1,0 +1,16 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tools/godot_probe/.godot/
+
+# Environnement génératif (torch xpu, 7,7 Go) : se recrée depuis requirements/
+.venv-gen/
+# Code et binaires tiers, récupérés à des commits figés (voir README, section « Composants tiers »)
+third_party/
+# Sorties et essais : sur le disque de données, jamais dans le dépôt
+*.glb
+*.ckpt
+*.gguf
+*.onnx
+build/

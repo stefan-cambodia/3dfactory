@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suivi Chantrea 3D Factory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+:root {
+  /* Tableau de suivi : une colonne large ; le résumé en haut, le détail ensuite. */
+  --paper: #f1f4f5;
+  --surface: #ffffff;
+  --ink: #16212b;
+  --muted: #55636f;
+  --line: #d2d9de;
+  --accent: #0a6a73;
+  --accent-soft: #dcf0f1;
+  --ok: #2a7548;
+  --ok-soft: #e1f1e7;
+  --warn: #8f5500;
+  --warn-soft: #fbeed6;
+  --crit: #b0271f;
+  --crit-soft: #fbe3e1;
+  --idle: #5f6b76;
+  --idle-soft: #e8ecef;
+  --display: "Archivo", "Arial Narrow", Arial, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper: #0f161b;
+    --surface: #172027;
+    --ink: #e5ebef;
+    --muted: #9aa8b3;
+    --line: #2a363f;
+    --accent: #56c2ca;
+    --accent-soft: #123338;
+    --ok: #6fc791;
+    --ok-soft: #153324;
+    --warn: #e6ad55;
+    --warn-soft: #3a2a0e;
+    --crit: #f1887f;
+    --crit-soft: #40191a;
+    --idle: #9aa8b3;
+    --idle-soft: #222d35;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper: #0f161b;
+  --surface: #172027;
+  --ink: #e5ebef;
+  --muted: #9aa8b3;
+  --line: #2a363f;
+  --accent: #56c2ca;
+  --accent-soft: #123338;
+  --ok: #6fc791;
+  --ok-soft: #153324;
+  --warn: #e6ad55;
+  --warn-soft: #3a2a0e;
+  --crit: #f1887f;
+  --crit-soft: #40191a;
+  --idle: #9aa8b3;
+  --idle-soft: #222d35;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 36px 20px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+}
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; }
+h1 { font-size: 2.3rem; font-weight: 700; letter-spacing: -0.01em; line-height: 1.1; }
+h2 { font-size: 1.3rem; font-weight: 600; }
+h3 { font-size: 1rem; font-weight: 600; }
+p { margin: 0; }
+code, .mono { font-family: var(--mono); font-size: 0.86em; }
+code { background: var(--idle-soft); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 0.78rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+}
+header { display: flex; flex-direction: column; gap: 10px; }
+.lede { max-width: 64ch; color: var(--muted); font-size: 1.05rem; }
+.stamp { font-size: 0.9rem; color: var(--muted); }
+.stamp b { color: var(--ink); font-weight: 600; }
+
+section { display: flex; flex-direction: column; gap: 14px; }
+.note { color: var(--muted); font-size: 0.92rem; max-width: 72ch; }
+
+/* Phases */
+.phases {
+  list-style: none; margin: 0; padding: 0;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px;
+}
+.phases li {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--idle);
+  border-radius: 6px;
+  padding: 12px 12px 14px;
+  display: flex; flex-direction: column; gap: 4px;
+  min-width: 0;
+}
+.phases .num { font-family: var(--mono); font-size: 0.78rem; color: var(--muted); }
+.phases .name { font-family: var(--display); font-weight: 600; font-size: 1.05rem; }
+.phases .state { font-size: 0.86rem; color: var(--muted); }
+.phases li.done { border-top-color: var(--ok); }
+.phases li.done .state { color: var(--ok); }
+.phases li.open { border-top-color: var(--accent); }
+.phases li.open .state { color: var(--accent); }
+.phases li.wait { border-top-color: var(--warn); }
+.phases li.wait .state { color: var(--warn); }
+
+/* Où en est-on */
+.now { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 16px 18px;
+  display: flex; flex-direction: column; gap: 8px;
+  min-width: 0;
+}
+.card.ask { border-color: var(--warn); background: var(--warn-soft); }
+.card ul { margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 6px; }
+.card li { font-size: 0.95rem; }
+
+/* Tuiles d'état */
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.tile {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--idle);
+  border-radius: 6px;
+  padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 2px;
+  min-width: 0;
+}
+.tile .label { font-size: 0.82rem; color: var(--muted); }
+.tile .value { font-family: var(--display); font-weight: 600; font-size: 1.45rem; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.tile .sub { font-size: 0.84rem; color: var(--muted); }
+.tile.crit { border-left-color: var(--crit); }
+.tile.crit .value { color: var(--crit); }
+.tile.warn { border-left-color: var(--warn); }
+.tile.ok { border-left-color: var(--ok); }
+
+/* Tableaux */
+.scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 0.93rem; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+th { font-weight: 600; font-size: 0.8rem; color: var(--muted); background: var(--idle-soft); white-space: nowrap; }
+td.k { font-weight: 600; white-space: nowrap; }
+td.n { font-family: var(--mono); font-size: 0.84rem; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.pill {
+  display: inline-block;
+  font-size: 0.78rem; font-weight: 600;
+  padding: 2px 9px; border-radius: 999px;
+  background: var(--idle-soft); color: var(--idle);
+  white-space: nowrap;
+}
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--warn-soft); color: var(--warn); }
+.pill.crit { background: var(--crit-soft); color: var(--crit); }
+.pill.acc { background: var(--accent-soft); color: var(--accent); }
+
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+
+.journal { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0; border-left: 2px solid var(--line); }
+.journal li { padding: 0 0 18px 18px; position: relative; display: flex; flex-direction: column; gap: 4px; }
+.journal li::before { content: ""; position: absolute; left: -6px; top: 7px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+.journal time { font-family: var(--mono); font-size: 0.8rem; color: var(--muted); }
+.journal p { max-width: 72ch; font-size: 0.95rem; }
+
+footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--muted); font-size: 0.88rem; display: flex; flex-direction: column; gap: 6px; }
+
+@media (max-width: 760px) {
+  h1 { font-size: 1.8rem; }
+  .phases { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .now, .two { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 420px) {
+  .phases { grid-template-columns: minmax(0, 1fr); }
+}
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <p class="eyebrow">Suivi du projet</p>
+  <h1>Chantrea 3D Factory</h1>
+  <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
+  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 6 h 55</b>. Étape en cours : <b id="etape">phase 4, chaîne complète et fidèle sur synthèse ; essai sur vraies photos à faire</b>.</p>
+</header>
+
+<section id="phases" aria-label="Phases">
+  <ol class="phases">
+    <li class="done"><span class="num">Phase 1</span><span class="name">Audit</span><span class="state">Terminé</span></li>
+    <li class="open"><span class="num">Phase 2</span><span class="name">Architecture</span><span class="state">Retenue, un point ouvert</span></li>
+    <li class="done"><span class="num">Phase 3</span><span class="name">Installation</span><span class="state">Faite le 3/12</span></li>
+    <li class="open"><span class="num">Phase 4</span><span class="name">Tests</span><span class="state">Synthèse OK, vraies photos à faire</span></li>
+    <li><span class="num">Phase 5</span><span class="name">Production</span><span class="state">À venir</span></li>
+  </ol>
+</section>
+
+<section id="maintenant">
+  <h2>Où en est-on</h2>
+  <div class="now">
+    <div class="card">
+      <h3>Fait</h3>
+      <ul id="fait">
+        <li><b>Chaîne complète validée sur 24 images de synthèse</b> : alignement, maillage texturé, finition Blender, deux GLB chargés par Godot. 2 min 40 s, 0,1 Gio de fichiers.</li>
+        <li><b>Détourage du sol écrit</b> : le sol est retrouvé et retiré, l'objet posé à Z = 0. Surface retrouvée : 96 % (77 % avant), précision médiane 1,9 mm sur un objet de 2,65 m.</li>
+        <li>Quatre défauts trouvés par cet essai et corrigés : texture noire (OpenMVS), texture illisible par Godot (Blender), modèle renversé, mémoire de l'alignement.</li>
+        <li>Installés : environnement Python (457 Mio) et OpenMVS 2.4.0 en conteneur (333 Mo).</li>
+        <li>Audit, Intel Arc validé par test, disque externe en place.</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Prochaine étape</h3>
+      <ul id="ensuite">
+        <li>Premier essai sur un vrai objet photographié : il dira si le détourage tient avec une vraie table et un vrai fond.</li>
+        <li>Import et analyse des photos, puis <code>metadata.json</code> et la commande <code>chantrea-3d</code>.</li>
+      </ul>
+    </div>
+    <div class="card ask">
+      <h3>J'attends de toi</h3>
+      <ul id="attente">
+        <li>Brancher le chargeur : batterie à 16 % ; les essais lourds sont suspendus en dessous d'environ 20 %.</li>
+        <li>L'objet de test : 20 à 40 photos d'un objet mat, en un tour complet, à déposer dans <code>input/objects/</code> sur le disque externe.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="etat">
+  <h2>État de la machine</h2>
+  <div class="tiles">
+    <div class="tile ok">
+      <span class="label">Disque interne, libre</span>
+      <span class="value" id="nvme-libre">121 Gio</span>
+      <span class="sub">sur 954 Gio, relevé le 4/12. 15 Gio au début de l'audit.</span>
+    </div>
+    <div class="tile ok">
+      <span class="label">Disque externe, libre</span>
+      <span class="value" id="ext-libre">489 Gio</span>
+      <span class="sub">sur 932 Gio. exFAT, 100 Mo/s mesurés.</span>
+    </div>
+    <div class="tile warn">
+      <span class="label">Mémoire</span>
+      <span class="value">15 Gio</span>
+      <span class="sub">partagés entre CPU et GPU. Aucune VRAM dédiée.</span>
+    </div>
+    <div class="tile ok">
+      <span class="label">Intel Arc</span>
+      <span class="value">Utilisable</span>
+      <span class="sub">XPU, Cycles oneAPI, Vulkan 1.4. Pas de CUDA.</span>
+    </div>
+    <div class="tile ok">
+      <span class="label">Photos vers Godot</span>
+      <span class="value">2 min 40 s</span>
+      <span class="sub">sur synthèse. Pic mémoire 5,4 Gio, à l'alignement.</span>
+    </div>
+  </div>
+</section>
+
+<section id="decisions">
+  <h2>Décisions</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Sujet</th><th>Décision</th><th>État</th><th>Date</th></tr></thead>
+      <tbody id="decisions-lignes">
+        <tr><td class="k">Données de travail</td><td>Sur le disque externe, dans le dossier <code>chantrea-3d-factory/</code> à sa racine. Le code reste sur le disque interne.</td><td><span class="pill ok">Décidé</span></td><td class="n">03/12</td></tr>
+        <tr><td class="k">Jeux cibles</td><td>3D Buggy et Cambodia Rally, d'autres jeux plus tard. Donc une bibliothèque générique et un adaptateur par jeu.</td><td><span class="pill ok">Décidé</span></td><td class="n">03/12</td></tr>
+        <tr><td class="k">Suivi</td><td>Cette page, tenue à jour à chaque étape.</td><td><span class="pill ok">Décidé</span></td><td class="n">03/12</td></tr>
+        <tr><td class="k">Reconstruction, version 1</td><td>Photogrammétrie sur CPU : pycolmap puis OpenMVS. Pas de PyTorch.</td><td><span class="pill ok">En place</span></td><td class="n">03/12</td></tr>
+        <tr><td class="k">OpenMVS</td><td>En conteneur Docker, binaires officiels 2.4.0, sans réseau, mémoire plafonnée.</td><td><span class="pill ok">Installé</span></td><td class="n">03/12</td></tr>
+        <tr><td class="k">Texture OpenMVS</td><td>Égalisation des raccords désactivée : elle noircissait 99,8 % de la texture. Les raccords entre pièces peuvent se voir.</td><td><span class="pill acc">Choix technique</span></td><td class="n">04/12</td></tr>
+        <tr><td class="k">Recadrage OpenMVS</td><td>Désactivé : il coupait le bas de l'objet (30 cm sur 2,1 m). Le sol est retiré par notre propre détourage, avant la texture.</td><td><span class="pill ok">Décidé, fait</span></td><td class="n">04/12</td></tr>
+        <tr><td class="k">Objet de test</td><td>Pas encore choisi.</td><td><span class="pill warn">Ouvert</span></td><td class="n"></td></tr>
+        <tr><td class="k">Caches du disque interne</td><td>77 Gio régénérables repérés. Aucune suppression demandée.</td><td><span class="pill">En suspens</span></td><td class="n"></td></tr>
+        <tr><td class="k">ChantreaAssetLab</td><td>Par défaut, la Factory reste indépendante et le catalogue du jeu reste la seule liste de référence.</td><td><span class="pill">Par défaut</span></td><td class="n"></td></tr>
+        <tr><td class="k">Image-to-3D génératif</td><td>Hors version 1. Aucun modèle n'est démontré sur cette machine.</td><td><span class="pill">Plus tard</span></td><td class="n"></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="chaine">
+  <h2>Chaîne de production</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Étape</th><th>Rôle</th><th>Outil</th><th>État</th></tr></thead>
+      <tbody id="chaine-lignes">
+        <tr><td class="k">A. Import et analyse</td><td>Formats, EXIF, doublons, flou, rapport de qualité des photos</td><td>Python, OpenCV, exiftool</td><td><span class="pill">À développer</span></td></tr>
+        <tr><td class="k">B. Préparation</td><td>Conversion HEIC sans déformation, originaux conservés</td><td>Pillow, pillow-heif</td><td><span class="pill">À développer</span></td></tr>
+        <tr><td class="k">C. Reconstruction</td><td>Alignement, nuage dense, maillage, détourage du sol, texture, contrôles. 96 % de la surface retrouvée, précision médiane 1,9 mm sur 2,65 m</td><td>pycolmap, OpenMVS, numpy, sur CPU</td><td><span class="pill acc">Validé sur synthèse</span></td></tr>
+        <tr><td class="k">D. Optimisation</td><td>Nettoyage, verticale, décimation, texture réduite. Restent : échelle, UV, cuisson, LOD, collisions</td><td>Blender 5.3 sans interface, Pillow</td><td><span class="pill acc">Premier jet</span></td></tr>
+        <tr><td class="k">E. Export</td><td><code>model_high.glb</code>, <code>model_game.glb</code>, <code>preview.png</code> faits ; <code>metadata.json</code> à écrire</td><td>Blender, glTF</td><td><span class="pill acc">Validé sur synthèse</span></td></tr>
+        <tr><td class="k">F. Publication</td><td>Catalogue de la bibliothèque, puis adaptateurs Godot</td><td>Python, Godot 4.7.2</td><td><span class="pill">À concevoir</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">« Validé sur synthèse » : l'étape a tourné sur 24 images rendues par Blender, dont la géométrie et la focale sont connues (focale retrouvée à 0,09 % près). Écart de forme mesuré par <code>tools/compare_to_truth.py</code>, recalage par les caméras (2,8 mm d'écart). Aucune vraie photo n'est encore passée.</p>
+</section>
+
+<section id="stockage">
+  <h2>Où vit quoi</h2>
+  <div class="two">
+    <div class="card">
+      <h3>Disque interne</h3>
+      <p class="note"><code>~/videcode/3dfactory/chantrea-3d-factory/</code></p>
+      <ul>
+        <li>Code, configuration, documentation, tests.</li>
+        <li>Environnement Python <code>.venv/</code> (457 Mio).</li>
+        <li>Image du conteneur OpenMVS, dans le stockage Docker (333 Mo).</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h3>Disque externe</h3>
+      <p class="note">Disque KODAK, dossier <code>chantrea-3d-factory/</code></p>
+      <ul>
+        <li><code>input/</code> photos importées, <code>workspace/</code> intermédiaires.</li>
+        <li><code>library/</code> objets terminés, <code>previews/</code>, <code>models/</code>.</li>
+        <li><code>logs/</code> et <code>cache/</code>.</li>
+      </ul>
+    </div>
+  </div>
+  <p class="note">exFAT, testé : pas de liens symboliques ni de liens physiques, noms insensibles à la casse, scripts exécutables, base SQLite utilisable. Pas de journal : ne pas débrancher le disque pendant un traitement.</p>
+</section>
+
+<section id="godot">
+  <h2>Intégration Godot</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Cible</th><th>Ce qu'on sait</th><th>État</th></tr></thead>
+      <tbody id="godot-lignes">
+        <tr><td class="k">Bibliothèque générique</td><td>Un dossier par objet (GLB haute résolution, GLB jeu, miniature, métadonnées) et un catalogue. Ne dépend d'aucun jeu.</td><td><span class="pill">À développer</span></td></tr>
+        <tr><td class="k">3D Buggy</td><td>Génère la bibliothèque de l'éditeur de circuits. Ses 454 objets sont du code GDScript, sans aucun GLB : il faut y ajouter un module qui lit les modèles scannés.</td><td><span class="pill">Adaptateur à écrire</span></td></tr>
+        <tr><td class="k">Cambodia Rally</td><td>Dérivé de 3D Buggy. La pose d'objets n'y est pas encore câblée de bout en bout.</td><td><span class="pill">Adaptateur à écrire</span></td></tr>
+        <tr><td class="k">Autres jeux</td><td>Chacun recevra son adaptateur, à partir de la même bibliothèque.</td><td><span class="pill">Plus tard</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="note">Rien n'a été modifié dans les jeux ni dans l'éditeur. Budget à respecter : quelques milliers de triangles et une texture de 512 ou 1024 pixels par objet, car les jeux visent Android.</p>
+</section>
+
+<section id="risques">
+  <h2>Risques suivis</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Risque</th><th>Gravité</th><th>Réponse</th></tr></thead>
+      <tbody id="risques-lignes">
+        <tr><td class="k">Disque interne : 88 % occupé le 4/12 (99 % à l'audit)</td><td><span class="pill">Moyen</span></td><td>Données sur le disque externe. Aucun cache supprimé par ce projet.</td></tr>
+        <tr><td class="k">16 Go partagés, déjà chargés</td><td><span class="pill warn">Fort</span></td><td>Un seul traitement lourd à la fois. Plafond de mémoire pour OpenMVS et, depuis le 4/12, nombre de fils de l'alignement calculé selon la taille des photos.</td></tr>
+        <tr><td class="k">5 à 20 photos par objet</td><td><span class="pill warn">Fort</span></td><td>Rapport d'analyse explicite, guide de prise de vue, entrée vidéo.</td></tr>
+        <tr><td class="k">Budgets Android des jeux</td><td><span class="pill warn">Fort</span></td><td>Réduction forte et cuisson des textures dans Blender.</td></tr>
+        <tr><td class="k">Disque externe exFAT, disque dur ancien</td><td><span class="pill">Moyen</span></td><td>Environnement Python sur le disque interne. Sauvegarder la bibliothèque d'objets ailleurs.</td></tr>
+        <tr><td class="k">Défauts des outils (OpenMVS, Blender, Godot)</td><td><span class="pill warn">Fort</span></td><td>Deux trouvés le 4/12. Les contrôles automatiques de l'essai (texture, chargement Godot) bloquent un modèle défectueux.</td></tr>
+        <tr><td class="k">Pas de CUDA</td><td><span class="pill">Structurel</span></td><td>Reconstruction dense par OpenMVS sur CPU.</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="criteres">
+  <h2>Critères de réussite de la version 1</h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>#</th><th>Critère</th><th>État</th></tr></thead>
+      <tbody id="criteres-lignes">
+        <tr><td class="n">1</td><td>Importer 5 à 20 photos d'un objet</td><td><span class="pill">À faire</span></td></tr>
+        <tr><td class="n">2</td><td>Analyser automatiquement les photos</td><td><span class="pill">À faire</span></td></tr>
+        <tr><td class="n">3</td><td>Reconstruire un objet par photogrammétrie sur cette machine</td><td><span class="pill acc">Sur synthèse</span></td></tr>
+        <tr><td class="n">4</td><td>Produire un maillage texturé</td><td><span class="pill acc">Sur synthèse</span></td></tr>
+        <tr><td class="n">5</td><td>Nettoyer et optimiser le modèle dans Blender</td><td><span class="pill acc">Premier jet</span></td></tr>
+        <tr><td class="n">6</td><td>Exporter un GLB valide</td><td><span class="pill acc">Sur synthèse</span></td></tr>
+        <tr><td class="n">7</td><td>Générer une miniature et des métadonnées</td><td><span class="pill acc">Miniature faite</span></td></tr>
+        <tr><td class="n">8</td><td>Ajouter le modèle à une bibliothèque exploitable par Godot</td><td><span class="pill">À faire</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="journal">
+  <h2>Journal</h2>
+  <ol class="journal" id="journal-lignes">
+    <li>
+      <time datetime="2026-12-04T06:55">4 décembre 2026, 6 h 00 à 6 h 55</time>
+      <p>Détourage du sol écrit et testé (8 tests). Sol retrouvé à 0,04° et 6 mm près, objet posé à Z = 0, texture réservée à l'objet. Surface retrouvée : 96 % au lieu de 77 %. Essai fait en mémoire vive plutôt que sur le disque externe, PC sur batterie à 18 %. Rien installé.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-04T06:00">4 décembre 2026, 5 h 15 à 6 h 00</time>
+      <p>Écart de forme mesuré contre la géométrie vraie. Précision médiane 1,6 mm sur 2,65 m (90 % des points à moins de 5 mm), biais nul, version jeu à 5 000 triangles presque aussi fidèle. Défaut : le recadrage d'OpenMVS coupe les 30 cm du bas de l'objet (complétude 77 % ; 96 % sans recadrage, mais avec tout le sol). Outil de mesure et 3 tests ajoutés. Rien installé.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-04T05:15">4 décembre 2026, 4 h 30 à 5 h 15</time>
+      <p>Phase 4. Chaîne complète validée sur 24 images de synthèse, en 2 min 40 s. Quatre défauts corrigés : égalisation des raccords d'OpenMVS qui noircissait la texture ; profil ICC ajouté par Blender que Godot 4.7.2 refuse ; modèle renversé ; extraction SIFT à 0,26 Gio par mégapixel et par fil, désormais plafonnée. Mesures de mémoire refaites, contrôles automatiques ajoutés. Rien installé, PC sur batterie.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-03T19:40">3 décembre 2026, 19 h 15 à 19 h 40</time>
+      <p>Phase 3. Installés : environnement Python 3.14 (pycolmap 4.2.1, OpenCV, Pillow, trimesh) et OpenMVS 2.4.0 en conteneur Docker, binaires officiels vérifiés par empreinte. Premiers modules de reconstruction et de finition écrits. Entrée du journal reconstituée le lendemain.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-03T18:10">3 décembre 2026, 18 h 10</time>
+      <p>Disque externe monté sans <code>sudo</code>. Dossier de travail créé à sa racine, débit mesuré à 100 Mo/s. Arborescence et fichiers de configuration du projet créés. Cette page de suivi est publiée.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-03T17:25">3 décembre 2026, 17 h 25 à 18 h 00</time>
+      <p>Phase 1, audit. Rien installé, rien supprimé, aucun <code>sudo</code>. Tests réels de PyTorch XPU, de Blender et de Godot. Effet de bord : environ 150 Mio de caches écrits dans <code>~/.cache</code>.</p>
+    </li>
+  </ol>
+</section>
+
+<footer>
+  <p>Documents détaillés, dans le projet : <code>docs/AUDIT_PHASE1.md</code> (rapport d'audit) et <code>docs/JOURNAL.md</code> (journal des installations et des modifications).</p>
+  <p>Les chiffres de cette page sont mesurés sur la machine, sauf mention « proposé » ou « estimé ».</p>
+</footer>
+
+</div>
+</body>
+</html>

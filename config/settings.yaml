@@ -1,0 +1,50 @@
+# Chantrea 3D Factory — réglages généraux
+# Valeurs de départ fixées après l'audit du 2026-12-03 ; à ajuster après les mesures de la Phase 4.
+
+project:
+  name: chantrea-3d-factory
+  language: fr
+
+paths:
+  # Données volumineuses : disque externe KODAK (exFAT, disque dur USB, 100 Mo/s mesurés).
+  # exFAT n'a ni liens symboliques ni droits Unix : le code et l'environnement Python restent sur le disque interne.
+  data_root: /run/media/stefan/KODAK/chantrea-3d-factory
+  input: "{data_root}/input/objects"      # photos importées, une copie par objet
+  workspace: "{data_root}/workspace"      # intermédiaires de reconstruction, purgeables
+  library: "{data_root}/library"          # objets terminés et catalogue index.json
+  previews: "{data_root}/previews"
+  models: "{data_root}/models"            # poids de modèles éventuels
+  logs: "{data_root}/logs"
+  cache: "{data_root}/cache"              # téléchargements réutilisables
+
+resources:
+  max_threads: 16               # sur 22 : laisse de la marge au bureau
+  memory_limit_gb: 10           # plafond d'un traitement lourd (16 Go partagés avec le GPU)
+  min_available_ram_gb: 6       # vérifié avant de lancer un traitement lourd
+  min_free_data_disk_gb: 20     # sur le disque de travail, vérifié avant chaque étape
+  min_free_system_disk_gb: 5    # sur le disque interne
+  ac_power: warn                # warn | require | ignore : prévenir si sur batterie
+  one_heavy_job_at_a_time: true
+
+images:
+  accepted_formats: [jpg, jpeg, png, heic, heif, tif, tiff, webp]
+  min_count: 5
+  recommended_count: 20
+  max_side_px: 3200             # réduction pour la reconstruction ; les originaux sont conservés
+
+export:
+  main_format: glb
+  secondary_formats: [obj, ply]
+
+godot:
+  executable: ~/.local/bin/godot      # 4.7.2 stable
+  # Un adaptateur par jeu ; la bibliothèque générique (library/) ne dépend d'aucun jeu.
+  targets:
+    - id: 3d_buggy
+      path: ~/videcode/android/buggyboy
+      note: génère la bibliothèque d'objets de l'éditeur de circuits (tools/object_library.gd)
+      adapter: à écrire
+    - id: cambodia_rally
+      path: ~/videcode/android/cambo-rally
+      note: la pose d'objets n'y est pas encore câblée de bout en bout
+      adapter: à écrire
