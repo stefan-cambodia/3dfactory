@@ -4,6 +4,160 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-04, 15 h 40 à 16 h 15 — TRELLIS.2 : premier modèle sur la carte Intel, deux défauts corrigés
+
+**Installations : aucune. `sudo` : non utilisé. Pilote, noyau, Mesa : non touchés. Suppressions : aucune.** Rien n'a été recompilé ; `third_party/` n'est pas modifié.
+
+Sur batterie pendant tout l'essai : 63 % à 15 h 40, 40 % à 16 h 08. Le calcul sur le GPU coûte environ 1 % par minute.
+
+### Essai 1 (15 h 40) : arrêt par le pilote graphique au bout de 3 min 24 s
+
+`tools/generate_from_photos.py view_006.jpg --engine trellis` (vue de synthèse à 135°). Les six premiers pas de la première étape passent (13 à 15 s par passage du réseau, aucune valeur invalide), puis un passage dure 20,03 s et rend des valeurs énormes, et le suivant échoue : `ggml_vulkan: device lost`. Journal du noyau au même instant : six `Fence expiration time out i915…trellis-cli`, puis `GPU HANG` et `context reset due to GPU hang`.
+
+Cause : le pilote i915 annule toute requête restée plus de 20 s en file (`i915.request_timeout_ms`, lisible et modifiable par root seulement). Or ggml met en file un passage entier du réseau d'un seul coup. Ce n'est pas un manque de mémoire : 3,4 Gio restaient disponibles.
+
+Correction sans toucher au système : variable `GGML_VK_SERIALIZE_SUBMISSIONS=1`, prévue par ggml, qui attend la fin de chaque morceau avant d'envoyer le suivant. Posée par `processing/image_to_3d/trellis_engine.py`, gardée par un test. Journal du premier essai conservé : `raw/trellis_essai1_gpu_hang.log`.
+
+### Essai 2 (15 h 45 à 15 h 57) : le calcul aboutit
+
+| | |
+|---|---|
+| Durée totale | 722 s (12 min) pour une photo, résolution 512, poids q4 |
+| Étapes | structure 325 s, forme 119 s, texture 72 s, le reste en décodage et en finition du maillage |
+| Erreurs du pilote | aucune |
+| Mémoire | 0,9 Gio pour le processus ; la mémoire disponible de la machine passe de 5,4 à 3,7 Gio (le GPU puise dans la mémoire vive) |
+| Sortie brute | 143 702 triangles, texture 1024, plus une carte métal et rugosité |
+
+Deuxième défaut, à la finition : Godot refuse la texture (« déclarée mais illisible »). C'est le piège déjà connu, annoncé pour ce moteur : le GLB de TRELLIS.2 embarque des PNG, Blender les réencode en JPEG avec un profil ICC. Correction : `trellis_engine.to_obj` réécrit le GLB en OBJ avec une texture JPEG produite par Pillow, que Blender recopie telle quelle. Seule la couleur est gardée ; la carte métal et rugosité n'est pas reprise. Après correction : deux GLB acceptés par Godot (143 701 et 4 999 triangles, texture 1024), aucune zone noire dans la texture. La finition a été refaite seule (`--finish-only`, nouveau), sans relancer les 12 min de calcul.
+
+### Mesure contre la vérité (`tools/compare_generated_to_truth.py`), même vue que TripoSR
+
+| | TRELLIS.2, posé tel quel | TRELLIS.2, orientation libre | TripoSR, posé tel quel |
+|---|---|---|---|
+| Inclinaison trouvée | — | **54°** | 6° en libre |
+| Précision médiane | 11,6 cm (4,4 %) | 6,7 cm (2,5 %) | 5,2 cm (2,0 %) |
+| F-score à 2 % / 5 % | 0,19 / 0,49 | 0,42 / 0,76 | 0,46 / 0,80 |
+| Complétude à 5 % | 43 % | 74 % | 74 % |
+
+Lecture : TRELLIS.2 a bien fait le rocher et son bloc, mais l'a **posé penché de 54°**, le bloc en dessous comme un socle. Tel quel, le modèle est donc faux dans un jeu ; remis dans le bon sens, il vaut à peu près TripoSR, sans le dépasser. Ses couleurs sont plus nettes que celles de TripoSR mais plus saturées que la photo. À l'aperçu seul, j'avais d'abord cru à une forme sans rapport avec la photo : c'est la mesure qui a tranché.
+
+Non établi : si l'attention rapide de trellis.cpp (FlashAttention, données en BF16, alors que la carte annonce `bf16: 0`) joue sur l'orientation ou les couleurs. Sa documentation dit que ce chemin peut fausser le résultat selon le matériel et donne un mode exact, environ 2,7 fois plus lent. Option ajoutée pour l'essayer : `--attention exact`. Pas lancé, faute de batterie.
+
+Pas fait non plus : l'essai à deux photos (12 min de GPU de plus), et tout essai sur une vraie photo.
+
+### Code
+
+| Fichier | Changement |
+|---|---|
+| `processing/image_to_3d/trellis_engine.py` | envoi au GPU par morceaux ; surveillance de la mémoire, du fichier d'échange, de la batterie et du délai ; `to_obj` ; choix du mode d'attention. |
+| `tools/generate_from_photos.py` | `--finish-only`, `--attention`, `--min-available-gb` ; passage par l'OBJ pour TRELLIS.2. |
+| `tests/test_guards.py` | le lancement de TRELLIS.2 porte bien la variable d'envoi par morceaux. |
+
+Essai rangé dans `workspace/_essai_generatif_trellis_vue135/` sur KODAK (67 Mo).
+
+---
+
+## 2026-12-04, 15 h 15 à 15 h 45 — Import, analyse et préparation des photos ; commande `chantrea-3d` ; échelle ; bibliothèque
+
+**Installations : aucune (tout était déjà dans `.venv`). `sudo` : non utilisé. Suppressions : aucune.**
+
+Avant : les poids de TRELLIS.2 ont fini d'arriver à 15 h 34, 7 fichiers sur 7 vérifiés par leur empreinte (3,9 Gio dans `models/trellis2-q4/`).
+
+### Code
+
+| Fichier | Rôle |
+|---|---|
+| `processing/image_analysis/importer.py` (nouveau) | copie des photos dans `input/objects/<id>/original/`, vérifiée par SHA-256 ; doublons exacts écartés ; noms contrôlés sans tenir compte de la casse (exFAT) ; manifeste `import.json`. Les sources ne sont jamais modifiées. |
+| `processing/image_analysis/quality.py` (nouveau) | flou estimé en pixels, par direction (un bougé n'étale que les contours qui lui sont perpendiculaires) ; zones brûlées ou bouchées ; photos presque identiques ; appareil, tailles et focales du lot ; verdict `ok`, `avertissements` ou `bloquant`. La position GPS n'est jamais recopiée, seule sa présence est signalée. |
+| `processing/image_analysis/prepare.py` (nouveau) | copies de travail dans `workspace/<id>/images/` : orientation appliquée, HEIC, PNG, TIFF et WebP convertis en JPEG sRGB, réduction sans déformation à 3200 px, EXIF limité à l'appareil et aux focales (ni GPS, ni date, ni commentaire). |
+| `processing/chain.py` (nouveau) | les étapes de la chaîne (reconstruction, finition, contrôle Godot), sorties de `tools/smoke_test_chain.py` pour servir aussi à la commande. |
+| `processing/preflight.py`, `processing/settings.py` (nouveaux) | garde-fous avant chaque étape (disque de données monté, espace libre, mémoire disponible, batterie), plafond de mémoire calculé sur ce qui est disponible, verrou « un seul calcul lourd à la fois ». |
+| `blender/scripts/finish_mesh.py` | `--scale-height` et `--scale-longest` : une dimension réelle en mètres met le modèle à l'échelle (mesurée après nettoyage, depuis le sol). |
+| `exporters/library.py` (nouveau) | `metadata.json` d'un modèle (méthode, échelle connue ou non, taille, triangles, textures, qualité, outils) et bibliothèque : `library/objects/<id>/` et `library/index.json`. Refuse un modèle que Godot n'a pas chargé et n'écrase pas un objet publié sans `--replace`. |
+| `tools/chantrea_3d.py`, `chantrea-3d` (nouveaux) | la commande : `import`, `analyze`, `reconstruct`, `optimize`, `export`, `publish`, `run`, `status`, `doctor`. |
+| `processing/image_to_3d/trellis_engine.py` | calcul TRELLIS.2 surveillé toutes les 2 s : arrêt si la mémoire disponible de la machine passe sous un seuil, si le fichier d'échange est plein, si la batterie passe sous 20 % sans secteur, ou au délai. Journal écrit au fil de l'eau. |
+| `config/settings.yaml` | `resources.min_battery_percent: 20`. |
+| `tests/test_image_analysis.py`, `test_cli.py`, `test_guards.py` (nouveaux) | 22 tests sur des images fabriquées par les tests eux-mêmes ; aucune photo réelle lue. |
+
+### Étalonnage de l'analyse (vues de synthèse, 1600×1200)
+
+| Image | Flou estimé |
+|---|---|
+| nette | 0,9 px |
+| flou ajouté de 1 / 2 / 3 px | 1,3 / 2,2 / 3,2 px |
+| bougé de 5 / 9 / 15 px | 1,7 / 3,0 à 3,4 / 4,2 à 4,8 px |
+| fond flou, centre net | 1,4 à 2,3 px (signalée, pas écartée) |
+
+Avec un bruit fort ajouté, l'estimation plafonne vers 2,5 à 3 px. Seuils : signalée à partir de 1,6 px ; écartée à partir de 2,4 px si elle est aussi 1,5 fois plus floue que la médiane du lot. Deux vues voisines (pas de 15°) diffèrent de 24 % au moins dans leur empreinte ; une copie réencodée, réduite ou décalée, de 11 % au plus ; seuil des quasi-doublons : 12 %. **Ces seuils viennent d'images de synthèse : à revoir sur de vraies photos.**
+
+### Essai de bout en bout par la commande (24 vues de synthèse)
+
+Dans un dossier d'essai séparé, `workspace/_essai_cli/` sur KODAK (variable `CHANTREA_DATA_ROOT`), pour ne pas mettre un objet de test dans la vraie bibliothèque.
+
+Le premier lancement (`chantrea-3d run`) s'est arrêté de lui-même avant la reconstruction : 4,9 Gio de mémoire disponible pour un seuil de 6 (machine très chargée par d'autres travaux, fichier d'échange occupé à 11 Gio sur 15). Relancé avec `--threads 8 --memory-gb 3 --force`.
+
+| Étape | Durée | Pic de mémoire | Résultat |
+|---|---|---|---|
+| `import` puis `analyze` | 11 s | — | 24 photos, verdict `ok`, flou 0,89 à 0,99 px, aucun quasi-doublon |
+| `reconstruct` | 196 s | 2,8 Gio (alignement, 5 fils) ; 0,6 Gio (OpenMVS) | 24 images alignées sur 24, sol trouvé, texture saine |
+| `optimize --height 2.0475` | 20 s | 0,8 Gio | 240 268 triangles, 4 999 pour le jeu |
+| `export` | 1 s | — | deux GLB chargés par Godot 4.7.2, `metadata.json` |
+| `publish --category essai` | < 1 s | — | objet dans `library/objects/essai-synthese/`, catalogue à jour |
+
+Contre la vérité (`tools/compare_to_truth.py`) : précision médiane 2,2 mm, F-score à 2 % de 0,978, complétude 96 % ; mêmes chiffres que ce matin, donc rien n'a régressé. **Échelle : facteur 1,1590 trouvé à partir de la hauteur donnée, contre 1,1566 par les caméras, soit 0,2 % d'écart (4 mm sur 2 m).** L'écart vient du plan du sol, estimé 7,6 mm trop haut.
+
+`tools/smoke_test_chain.py`, qui passe maintenant par `processing/chain.py`, a été relancé sur une copie de cet essai (calculs repris, finition et contrôle Godot refaits) : chaîne complète OK.
+
+Avec un plafond de 3 Gio, la chaîne est donc passée sans peine sur ce petit jeu. Le seuil de 6 Gio disponibles est prudent pour de vraies photos, plus grandes ; à ajuster quand elles auront été mesurées.
+
+### Effets de bord
+
+- `workspace/_essai_cli/` sur KODAK : 0,3 Go (photos, intermédiaires, bibliothèque d'essai, et la copie `essai_smoke/`).
+- Les tests écrivent leurs images dans `/tmp/pytest-of-stefan/` (mémoire vive, 3 Mo ; pytest ne garde que les trois derniers lancements).
+- La session précédente a laissé 147 Mo en mémoire vive dans son dossier temporaire (`essai4`, `verif_icp`) ; non supprimés.
+
+---
+
+## 2026-12-04, 10 h 15 à 11 h 00 — TripoSR : premiers essais, trois corrections, mesure contre la vérité
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : `raw/texture.png` du premier essai (fichier que je venais de produire, remplacé par `texture.jpg`).**
+
+Avant : à 9 h 07, le PC est mis en veille pour recharger (demande reçue) ; téléchargeur arrêté après les poids de TripoSR, vérifiés. Un `curl` resté orphelin (ma commande d'arrêt s'était tuée elle-même) a été arrêté à la main ; 7 Mo de `dinov3.gguf` reçus, repris ensuite. Reprise à 10 h 14, batterie à 93 %, puis téléchargement de TRELLIS.2 relancé (`tools/fetch_models.py trellis512`, environ 190 Kio/s).
+
+### Corrections (TripoSR n'est pas modifié ; tout est dans `processing/image_to_3d/triposr_engine.py`)
+
+| Défaut | Cause | Correction |
+|---|---|---|
+| Chargement refusé : clés manquantes et en trop | transformers 5 a renommé les couches du ViT DINO ; les poids portent les noms de transformers 4 | renommage des clés au chargement, puis chargement strict (aucune clé laissée de côté) |
+| Cuisson de la texture : tenseurs sur deux périphériques | le code de TripoSR crée les positions sur le CPU et lit le résultat sans `.cpu()` : il ne marche que tout sur CPU | requête des couleurs enveloppée : envoi sur la carte Intel, retour sur le CPU |
+| Godot : « texture déclarée mais illisible » | texture PNG réencodée en JPEG par Blender, avec le profil ICC que Godot 4.7.2 refuse (piège déjà connu) | TripoSR écrit `texture.jpg` avec Pillow ; Blender la recopie telle quelle |
+
+### Essais (images de synthèse, objet de 2,65 m)
+
+`tools/generate_from_photos.py <vue> --engine triposr`, carte Intel (XPU) :
+
+| | Vue 0° (de face) | Vue 135° (en biais) |
+|---|---|---|
+| Chargement du modèle | 29 à 35 s | 35 s |
+| Inférence / maillage / texture | 16 s / 34 s / 91 s | 24 s / 32 s / 163 s |
+| Pic de mémoire | 2,5 Gio | 1,8 Gio |
+| Triangles bruts → jeu | 125 772 → 5 000 | 195 288 → 5 000 |
+| Godot (deux GLB, texture 1024) | OK | OK |
+
+Mesure : nouvel outil `tools/compare_generated_to_truth.py`. Un modèle généré n'a ni caméras ni échelle, on le recale donc sur la forme vraie (ICP de similitude, 24 départs), soit **debout** (rotation autour de la verticale seulement : l'usage réel), soit **libre**. Ce recalage regarde la forme : l'écart est un minimum. Contrôle sur le modèle de photogrammétrie : F-score à 2 % de 0,980 par la forme contre 0,979 par les caméras.
+
+| Recalage debout | Vue 0° | Vue 135° | Photogrammétrie (24 vues) |
+|---|---|---|---|
+| Précision médiane | 14,2 cm (5,4 %) | 5,2 cm (2,0 %) | 0,19 cm (0,07 %) |
+| F-score à 2 % / 5 % | 0,18 / 0,41 | 0,46 / 0,80 | 0,98 / 0,99 |
+| Complétude à 5 % | 37 % | 74 % | 98 % |
+
+Lecture : la vue de face cache la plus grande dimension de l'objet (2,65 m dans l'axe de visée) ; TripoSR l'invente deux fois trop courte. La vue en biais en montre davantage et le résultat est bien meilleur. Recalage libre de la vue à 135° : inclinaison de 6° seulement, donc la chaîne pose bien le modèle debout. Texture floue et délavée dans les deux cas. L'objet de synthèse (rocher à motif coloré) n'est pas représentatif d'un vrai objet : il faut un essai sur photo réelle.
+
+Essais rangés dans `workspace/_essai_generatif_triposr_vue000/` et `_vue135/` (photos détourées, sortie brute, GLB, `metadata.json` « génératif, non mesuré », `truth_report.json`). Test ajouté (recalage debout) : `pytest` 9 réussis dans `.venv`, 1 dans `.venv-gen`.
+
+---
+
 ## 2026-12-04, 7 h 00 à 8 h 45 — Modélisation à partir d'une ou deux photos (génératif) : installation
 
 **`sudo` : non utilisé. Système : rien de modifié (ni paquet, ni pilote, ni Mesa). Suppressions : uniquement des fichiers de téléchargement interrompus que je venais de créer (`*.incomplete`, `*.lock`, `*.metadata` sous `models/triposr/.cache/`).**

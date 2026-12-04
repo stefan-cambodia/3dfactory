@@ -1,6 +1,6 @@
 # Chantrea 3D Factory — moteurs de reconstruction
 # Chaque moteur respecte la même interface : on peut en changer sans réécrire le reste.
-# État au 2026-12-03 : rien n'est installé.
+# État au 2026-12-04 : photogrammétrie installée et validée sur images de synthèse ; génératif installé à part (.venv-gen).
 
 default: photogrammetry_cpu
 
@@ -8,7 +8,7 @@ pipelines:
   photogrammetry_cpu:
     kind: photogrammetry
     description: Alignement pycolmap puis dense, maillage et texture OpenMVS, tout sur CPU.
-    status: à installer
+    status: validé sur synthèse le 2026-12-04 (commande chantrea-3d) ; vraies photos à essayer
     stages:
       - id: sfm
         tool: pycolmap            # 4.2.1, roue PyPI, BSD-3
@@ -29,12 +29,17 @@ pipelines:
 
   image_to_3d:
     kind: generative
-    description: Emplacement prévu pour un moteur génératif. Complément, jamais garantie de fidélité.
-    status: non installé
-    candidates:                   # à essayer réellement avant toute adoption
+    description: Modèle à partir d'une ou deux photos. Complément, jamais garantie de fidélité ; hors version 1.
+    status: installé à part (.venv-gen), les deux moteurs aboutissent sur une vue de synthèse (2026-12-04)
+    engines:
+      - id: triposr
+        device: PyTorch XPU (Intel Arc)
+        note: 3 à 4 min par photo ; forme approximative, texture floue
+      - id: trellis2_cpp_vulkan
+        device: Vulkan (Intel Arc)
+        note: 12 min par photo en 512 ; objet livré penché au premier essai, attention exacte et deux photos à essayer
+    not_tried:
       - sf3d_cpu
-      - triposr_cpu
-      - trellis2_cpp_vulkan
 
 rejected:
   colmap_dense: stéréo dense réservée à CUDA ou AMD HIP

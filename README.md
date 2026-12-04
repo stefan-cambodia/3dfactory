@@ -4,13 +4,27 @@ Atelier local qui transforme des photos d'objets réels en modèles 3D texturés
 
 ## État
 
-Au 2026-12-04 : environnement Python et OpenMVS (conteneur) installés. **La chaîne complète fonctionne sur un jeu d'images de synthèse** : photos → alignement → maillage texturé → finition Blender → GLB chargés par Godot 4.7.2, en 2 min 40 s. Pas encore essayée sur de vraies photos ; les commandes `chantrea-3d` restent à écrire.
+Au 2026-12-04 : la commande `chantrea-3d` enchaîne import, analyse des photos, reconstruction, finition Blender, export et publication dans la bibliothèque. **Validée de bout en bout sur un jeu d'images de synthèse**, modèles chargés par Godot 4.7.2. Pas encore essayée sur de vraies photos.
 
-Essai de bout en bout :
+```
+./chantrea-3d doctor                                  # outils, disques, mémoire, alimentation
+./chantrea-3d import ~/photos/objet001                # copie les photos ; les originaux ne sont pas touchés
+./chantrea-3d analyze objet001                        # flou, exposition, doublons, cohérence du lot
+./chantrea-3d reconstruct objet001                    # alignement, maillage, détourage du sol, texture
+./chantrea-3d optimize objet001 --height 0.35         # finition ; hauteur réelle en mètres (ou --longest)
+./chantrea-3d export objet001 --name "Lampe bleue"    # contrôle Godot et metadata.json
+./chantrea-3d publish objet001 --category mobilier    # ajout à la bibliothèque et au catalogue
+./chantrea-3d run ~/photos/objet001 --height 0.35     # tout d'un coup, jusqu'à l'export
+./chantrea-3d status                                  # où en est chaque objet
+```
+
+Chaque étape lourde vérifie d'abord l'espace disque, la mémoire disponible et l'alimentation, et refuse de tourner en même temps qu'une autre. Une étape déjà faite n'est pas refaite ; `reconstruct --restart` repart de l'alignement. La reconstruction n'a pas d'unité : sans `--height` ou `--longest`, la forme est juste mais la taille arbitraire, et la fiche du modèle le dit.
+
+Essais et mesures sur le jeu de synthèse :
 
 ```
 blender -b --factory-startup --python tools/make_synthetic_views.py -- <dossier>      # jeu de synthèse
-.venv/bin/python -B tools/smoke_test_chain.py <dossier> --threads 12 --memory-gb 6    # chaîne complète
+.venv/bin/python -B tools/smoke_test_chain.py <dossier> --threads 12 --memory-gb 6    # chaîne complète, sans la commande
 .venv/bin/python -B tools/compare_to_truth.py <dossier>                                # écart de forme avec la vérité
 .venv/bin/python -B -m pytest tests                                                    # tests
 ```
@@ -32,27 +46,61 @@ Fidélité mesurée sur la synthèse : précision médiane 1,9 mm sur un objet d
 
 Le disque externe doit être monté avant tout traitement. S'il ne l'est pas : `udisksctl mount -b /dev/sda1`.
 
-## Chaîne prévue
-
-1. **Import et analyse** des photos : formats, EXIF, doublons, flou, rapport de qualité.
-2. **Préparation** : conversion sans déformation, originaux conservés.
-3. **Reconstruction** : alignement avec pycolmap, nuage dense et maillage avec OpenMVS, détourage du sol, puis texture avec OpenMVS.
-4. **Optimisation** dans Blender sans interface : nettoyage, échelle, décimation, UV, cuisson, LOD, collisions.
-5. **Export** : `model_high.glb`, `model_game.glb`, `preview.png`, `metadata.json`.
-6. **Publication** : bibliothèque générique, puis un adaptateur par jeu Godot (3D Buggy, Cambodia Rally).
-
-## Commandes prévues
-
-Pas encore écrites.
+## Où vivent les données d'un objet
 
 ```
-chantrea-3d import ./photos/objet001
-chantrea-3d analyze objet001
-chantrea-3d reconstruct objet001
-chantrea-3d optimize objet001
-chantrea-3d export objet001
-chantrea-3d publish objet001
+input/objects/<id>/original/      photos importées, copies à l'identique
+input/objects/<id>/import.json    manifeste : noms, tailles, empreintes
+input/objects/<id>/analysis.json  rapport d'analyse, photo par photo
+workspace/<id>/images/            copies de travail : JPEG droits, sRGB, 3200 px au plus, sans GPS
+workspace/<id>/sfm/               alignement, nuage dense, maillage, texture
+workspace/<id>/export/            model_high.glb, model_game.glb, preview.png, metadata.json
+workspace/<id>/report.json        mesures de chaque étape
+library/objects/<id>/             modèle publié : les quatre fichiers de l'export
+library/index.json                catalogue de la bibliothèque
 ```
+
+`workspace/` peut être purgé : tout s'y refait à partir de `input/`. La bibliothèque ne dépend d'aucun jeu ; les fiches n'y portent ni chemin du disque, ni nom de photo, ni position.
+
+## Chaîne
+
+1. **Import** (`processing/image_analysis/importer.py`) : copie vérifiée par empreinte, doublons exacts écartés, formats JPEG, PNG, HEIC, TIFF, WebP.
+2. **Analyse** (`quality.py`) : flou estimé en pixels, par direction, pour voir aussi un bougé ; zones brûlées ou bouchées ; photos presque identiques ; appareil, taille et focale du lot. Une photo illisible ou nettement floue est écartée, le reste est signalé. Moins de 5 photos : arrêt, avec renvoi vers le mode génératif.
+3. **Préparation** (`prepare.py`) : orientation appliquée, conversion en JPEG sRGB, réduction sans déformation, EXIF limité à l'appareil et aux focales.
+4. **Reconstruction** (`processing/chain.py`) : alignement avec pycolmap, nuage dense et maillage avec OpenMVS, détourage du sol, texture avec OpenMVS, contrôle de la texture.
+5. **Optimisation** dans Blender sans interface : nettoyage, verticale, pose au sol, mise à l'échelle si une dimension est donnée, décimation, texture réduite, aperçu. Restent à faire : nouveau dépliage UV, cuisson, LOD, collisions fines.
+6. **Export** : `model_high.glb`, `model_game.glb`, `preview.png`, contrôle de chargement dans Godot, `metadata.json`.
+7. **Publication** (`exporters/library.py`) : bibliothèque générique. Les adaptateurs par jeu (3D Buggy, Cambodia Rally) restent à écrire.
+
+Les seuils de l'analyse sont étalonnés sur des images de synthèse ; ils seront à revoir sur de vraies photos.
+
+## Modèle à partir d'une ou deux photos (génératif)
+
+`tools/generate_from_photos.py` (environnement `.venv-gen`) : TripoSR ou TRELLIS.2. La géométrie des faces non vues est inventée et l'échelle inconnue ; chaque sortie est marquée « générée, non mesurée ». Voir l'aide de la commande.
+
+```
+.venv-gen/bin/python -B tools/generate_from_photos.py photo.jpg --engine triposr --out <dossier>
+.venv-gen/bin/python -B tools/generate_from_photos.py photo.jpg --engine trellis --out <dossier> [--attention exact]
+.venv-gen/bin/python -B tools/generate_from_photos.py photo.jpg --engine trellis --out <dossier> --finish-only   # refaire la finition seule
+.venv/bin/python -B tools/compare_generated_to_truth.py <dossier> --truth <jeu de synthèse>                       # écart de forme
+```
+
+État au 2026-12-04, sur une vue de synthèse :
+
+| | TripoSR (PyTorch XPU) | TRELLIS.2 q4, 512 (Vulkan) |
+|---|---|---|
+| Durée | 3 à 4 min | 12 min |
+| Aboutit, GLB acceptés par Godot | oui | oui |
+| Écart médian, modèle posé tel quel | 5,2 cm sur 2,65 m | **11,6 cm** : l'objet est livré penché de 54° |
+| Écart médian, orientation libre | 5,2 cm | 6,7 cm |
+| Couleurs | floues, délavées | nettes mais plus saturées que la photo |
+
+Deux réglages sont nécessaires à TRELLIS.2 sur cette machine, tous deux dans `processing/image_to_3d/trellis_engine.py` :
+
+- `GGML_VK_SERIALIZE_SUBMISSIONS=1` : sans lui, le pilote i915 annule le calcul après 20 s en file d'attente (« GPU HANG », « device lost »).
+- la sortie GLB est réécrite en OBJ avec une texture JPEG produite par Pillow : sinon Blender réencode les PNG embarqués avec un profil ICC que Godot refuse.
+
+Le calcul est arrêté de lui-même si la mémoire disponible de la machine, le fichier d'échange ou la batterie passent sous leurs seuils.
 
 ## Composants tiers
 

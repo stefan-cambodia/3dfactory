@@ -88,6 +88,13 @@ def main() -> int:
     ap.add_argument("--faces", type=int, help="triangles du modèle brut (défaut du moteur : 150 000 à 512)")
     ap.add_argument("--steps", type=int, help="pas d'échantillonnage (défaut du moteur : 12)")
     ap.add_argument("--timeout-hours", type=float, default=4.0)
+    ap.add_argument("--attention", default="default", choices=["default", "fast", "exact"],
+                    help="trellis : calcul de l'attention ; exact = sans FlashAttention, référence lente")
+    ap.add_argument("--finish-only", action="store_true",
+                    help="trellis : reprendre un modèle brut déjà calculé (raw/trellis.glb) et ne refaire que la "
+                         "finition et le contrôle Godot")
+    ap.add_argument("--min-available-gb", type=float, default=1.0,
+                    help="arrêt du calcul si la mémoire disponible de la machine passe dessous (trellis)")
     a = ap.parse_args()
     if len(a.photos) > 2:
         print("ce mode prend une ou deux photos ; au-delà, utiliser la photogrammétrie")
@@ -119,22 +126,31 @@ def main() -> int:
     out.mkdir(parents=True, exist_ok=True)
     report = {"engine": engine, "started": time.strftime("%Y-%m-%d %H:%M:%S"),
               "photos": [str(p.resolve()) for p in a.photos], "results": []}
+    previous = None
+    if a.finish_only:
+        old = json.loads((out / "report.json").read_text(encoding="utf-8")) if (out / "report.json").is_file() else {}
+        previous = next((r["generation"] for r in old.get("results", []) if r.get("generation", {}).get("ok")), None)
+        if engine != "trellis" or previous is None or not (out / "raw" / "trellis.glb").is_file():
+            print("--finish-only : aucun modèle brut TRELLIS.2 réussi dans", out)
+            return 2
+        report["matting"], report["started"] = old.get("matting", []), old.get("started", report["started"])
 
     def save():
         (out / "report.json").write_text(json.dumps(report, indent=1, ensure_ascii=False), encoding="utf-8")
 
     # Détourage (rembg, u2net), commun aux deux moteurs.
     t = time.perf_counter()
-    session = matting.new_session("u2net")
+    session = None if previous else matting.new_session("u2net")
     cutouts = []
-    for i, p in enumerate(a.photos, start=1):
+    for i, p in enumerate([] if previous else a.photos, start=1):
         rgba, info = matting.cut_out(p, session, foreground_ratio=a.foreground_ratio)
         rgba.save(out / f"input_{i}.png")
         cutouts.append(rgba)
         report.setdefault("matting", []).append(info)
         if info["touches_border"]:
             print(f"attention : l'objet de la photo {i} touche le bord de l'image, il sera tronqué")
-    report["matting_seconds"] = round(time.perf_counter() - t, 1)
+    if not previous:
+        report["matting_seconds"] = round(time.perf_counter() - t, 1)
     save()
 
     if engine == "trellis":
@@ -145,15 +161,20 @@ def main() -> int:
             return 2
         azimuths = [0.0] + ([a.angle2] if len(a.photos) == 2 else [])
         (out / "raw").mkdir(exist_ok=True)
-        gen = trellis_engine.generate([out / f"input_{i}.png" for i in range(1, len(a.photos) + 1)], azimuths,
-                                      out / "raw" / "trellis.glb", models / "trellis2-q4", res=a.res, seed=a.seed,
-                                      faces=a.faces, steps=a.steps, timeout_s=int(a.timeout_hours * 3600),
-                                      log_path=out / "raw" / "trellis.log")
-        print(f"TRELLIS.2 : {'OK' if gen['ok'] else 'ÉCHEC'} en {gen['seconds']} s, pic {gen['peak_rss_gib']} Gio",
-              gen["tail"])
+        gen = previous or trellis_engine.generate(
+            [out / f"input_{i}.png" for i in range(1, len(a.photos) + 1)], azimuths, out / "raw" / "trellis.glb",
+            models / "trellis2-q4", res=a.res, seed=a.seed, faces=a.faces, steps=a.steps,
+            timeout_s=int(a.timeout_hours * 3600), log_path=out / "raw" / "trellis.log",
+            min_available_gib=a.min_available_gb, attention=a.attention)
+        print(f"TRELLIS.2 : {'OK' if gen['ok'] else 'ÉCHEC'} en {gen['seconds']} s, pic du processus "
+              f"{gen['peak_rss_gib']} Gio, mémoire disponible de la machine {gen['available_ram_start_gib']} → "
+              f"{gen['available_ram_lowest_gib']} Gio au plus bas",
+              f"| arrêté : {gen['stopped']}" if gen["stopped"] else "", gen["tail"])
         result = {"generation": gen}
         if gen["ok"]:
-            result.update(_finish_and_check(out / "raw" / "trellis.glb", out, a))
+            # Passage par un OBJ et une texture JPEG écrite par Pillow : voir trellis_engine.to_obj.
+            result["converted"] = trellis_engine.to_obj(out / "raw" / "trellis.glb", out / "raw" / "mesh.obj")
+            result.update(_finish_and_check(out / "raw" / "mesh.obj", out, a))
             _metadata(out, engine="TRELLIS.2 (trellis.cpp, q4)", license_="MIT ; DINOv3 sous licence Meta",
                       commit=trellis_engine.built_commit() if "build" in gen["binary"] else "v0.8.1",
                       photos=a.photos, azimuths=azimuths, device="Vulkan", finished=result,
