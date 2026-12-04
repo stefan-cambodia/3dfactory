@@ -10,8 +10,9 @@
 #   ./chantrea-3d-gui --uninstall  retirer l'entrée et l'icône, et rien d'autre
 set -eu
 here=$(dirname "$(readlink -f "$0")")
-state="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/chantrea-3d-gui.json"
 port=${CHANTREA_GUI_PORT:-8765}
+if [ "$port" = 8765 ]; then name=chantrea-3d-gui.json; else name="chantrea-3d-gui-$port.json"; fi
+state="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$name"
 
 running() {
 	[ -f "$state" ] || return 1

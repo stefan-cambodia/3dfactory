@@ -4,6 +4,68 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-04, 21 h 10 à 21 h 35 — Photos des zips des derniers jours ; hippocampe généré
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.** Un téléchargement imprévu, voir plus bas.
+
+Demande reçue : « vas y avec les photos transmises par zip ces derniers jours ». Outre `3dfactory-1-001.zip`, déjà traité, Téléchargements contient trois zips :
+
+| Zip (laissé intact) | Décompressé dans `cache/zip/` | Objet | Analyse |
+|---|---|---|---|
+| `monuments , house -1-001.zip` (1/12) | `monuments-house-1-001/`, 47 Mo | `monuments-house`, 18 HEIC | avertissements : moins de 20 photos, zoom utilisé (13 à 230 mm) |
+| `testcircuit2-1-001.zip` (1/12) | `testcircuit2-1-001/`, 56 Mo | `testcircuit2`, 14 photos | avertissements : moins de 20 photos |
+| `small circuit-1-001.zip` (27/11) | `small-circuit-1-001/`, 50 Mo | `small-circuit`, 23 HEIC | 2 photos floues écartées (2,7 et 2,8 px), 1 surexposée à 26 % |
+
+Import et analyse lancés depuis l'interface. Positions GPS non recopiées.
+
+Lecture des planches : ce sont des **repérages de rues et de lieux** pour les circuits, une ou deux photos par endroit, pas des tours d'objet. La photogrammétrie ne peut rien en tirer. L'alignement n'a pas été lancé : il ne pouvait rien donner, et la mémoire (5,5 Gio) le bloquait.
+
+Plusieurs monuments y sont seuls et dégagés, donc utilisables pour la génération à partir d'une photo. J'ai retenu l'hippocampe du quai (photo `20261201_131236`). La tour de l'horloge a été écartée : prise à 230 mm, son pied est caché par les arbres.
+
+- Recadrage sans métadonnées : `workspace/generatif/sources/hippocampe.jpg`.
+- Le détourage automatique (u2net) laisse tomber le socle doré. Le socle a été rajouté d'après sa couleur (doré contre gris), en ne gardant que le plus grand morceau, comblé ligne par ligne. Résultat : `hippocampe_detoure.png`.
+- Génération TRELLIS.2 lancée depuis l'interface. Sortie : `workspace/generatif/hippocampe-kampot/`.
+
+| | |
+|---|---|
+| Durée | 544 s ; aucune erreur du pilote |
+| Mémoire | 0,67 Gio pour le processus ; mémoire disponible de la machine 5,4 → 3,7 Gio au plus bas |
+| Batterie | 94 % → 78 %, chargeur débranché |
+| Godot | les deux GLB sont acceptés (148 266 et 4 999 triangles, texture 1024) |
+| Résultat | hippocampe reconnaissable sous les quatre angles, **debout**, sur un socle à gradins ; il est plus bleu-violet que sur la photo, où il est brun foncé ; deux petites taches noires au pied du socle, reprises du bas de la découpe |
+
+**Téléchargement imprévu, de mon fait.** Pour vérifier le détourage, j'ai appelé le module de détourage directement, sans la variable `U2NET_HOME` que pose le script de génération. rembg a alors téléchargé son modèle u2net (176 Mo) dans `~/.rembg/models/u2net/u2net.onnx`, sur le disque interne. Ce dossier a été créé par cette commande, à 21 h 17 ; le fichier est identique à `models/rembg/u2net.onnx` sur KODAK. Il n'était pas supprimé, la décision t'appartenant. **À 21 h 50, à ta demande : `~/.rembg` supprimé** (le dossier et ce seul fichier, après les avoir listés) ; la copie sur KODAK reste.
+
+Précision reçue à 21 h 40 : le portable ne peut pas travailler branché sur secteur. Il se recharge en veille, et les calculs se font sur batterie. Je ne demande donc plus de brancher le chargeur ; un calcul lourd se prévoit d'après la charge restante. Repères mesurés : une génération TRELLIS.2 coûte de 15 à 17 % de batterie ; la machine au repos consomme environ 18 W, soit à peu près 3 h d'autonomie à 72 %. Le seuil de 20 % reste en place : en dessous, pas de calcul lourd sur KODAK, qui est en exFAT, sans journal.
+
+Effets de bord :
+
+- sur KODAK : `cache/zip/` (153 Mo de plus), `input/objects/{monuments-house,testcircuit2,small-circuit}/`, `workspace/generatif/` ;
+- sur le disque interne : `~/.rembg/` (176 Mo), supprimé ensuite à ta demande.
+
+À ta demande, ensuite : commit et push sur `main` des retouches de l'interface (un fichier d'état par port, case « passer outre la mémoire juste ») et de ce journal.
+
+---
+
+## 2026-12-04, 21 h 00 à 21 h 10 — Reprise : essai lourd retenu par la mémoire
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+État à la reprise : batterie à 94 % mais chargeur débranché, KODAK monté, aucune nouvelle photo. Mémoire disponible 5,5 Gio, sous le seuil de 6 Gio des calculs lourds ; 12 Gio occupés dans la mémoire compressée (ZRAM), par les autres programmes ouverts.
+
+Essai prévu : reconstruire `essai-video` (24 images tirées de la vidéo de synthèse) depuis l'interface, lancée sur le dossier d'essai `workspace/_essai_cli/`. Le garde-fou l'a arrêté avant de commencer : « mémoire disponible : 5.5 Gio, il en faut 6 ». **Je ne l'ai pas forcé** : passer outre un garde-fou revient à toi. Rien n'a donc tourné.
+
+Code :
+
+| Fichier | Changement |
+|---|---|
+| `gui/server.py`, `chantrea-3d-gui` | un fichier d'état par port. Un serveur d'essai sur un autre port n'écrase plus celui du serveur principal ; avant, le lanceur aurait perdu la trace du serveur principal. |
+| `gui/index.html` | case « passer outre la mémoire juste » pour l'alignement, la reconstruction et la finition. Elle n'existait que pour une analyse bloquante : sans elle, l'interface ne pouvait rien lancer dès que la mémoire était juste. |
+
+Tests de l'interface : 5 réussis.
+
+---
+
 ## 2026-12-04, 19 h 30 à 19 h 45 — Interface graphique
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**

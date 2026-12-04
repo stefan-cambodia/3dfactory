@@ -648,9 +648,10 @@ async function objectView(id) {
   step(3, "Alignement", al ? (al.ok ? alignClass(`${al.registered}/${al.images}`) : "crit") : "",
     al ? (al.ok ? `${al.registered} photo(s) alignée(s) sur ${al.images}, ${al.groups.length} groupe(s) · erreur ${fmt(al.error_px, 2)} px · ${fmt(al.seconds, 0)} s` : "échec de l'alignement")
        : "vérifie que les photos se raccordent, avant le long calcul",
-    runForm([el("label", {}, el("input", { type: "checkbox", name: "restart" }), "repartir de zéro")],
+    runForm([el("label", {}, el("input", { type: "checkbox", name: "restart" }), "repartir de zéro"),
+      el("label", {}, el("input", { type: "checkbox", name: "force" }), "passer outre la mémoire juste")],
       { text: "Vérifier l'alignement", primary: nextKey === "align", disabled: !st.analyze || st.analyze === "bloquant" },
-      f => launch({ kind: "reconstruct", id, options: { align_only: true, restart: val(f, "restart") } })),
+      f => launch({ kind: "reconstruct", id, options: { align_only: true, restart: val(f, "restart"), force: val(f, "force") } })),
     nextKey === "align");
 
   step(4, "Reconstruction", st.reconstruct ? "ok" : "",
@@ -661,7 +662,8 @@ async function objectView(id) {
       el("label", {}, el("input", { type: "checkbox", name: "keep_ground" }), "garder le sol"),
       el("label", {}, el("input", { type: "checkbox", name: "all_photos" }), "photos écartées aussi"),
       el("label", {}, el("input", { type: "checkbox", name: "restart" }), "repartir de zéro"),
-      st.analyze === "bloquant" ? el("label", {}, el("input", { type: "checkbox", name: "force" }), "passer outre l'analyse") : null],
+      el("label", { title: "Passe outre une analyse bloquante ou une mémoire disponible juste (le calcul se limite alors à ce qui reste)" },
+        el("input", { type: "checkbox", name: "force" }), st.analyze === "bloquant" ? "passer outre l'analyse" : "passer outre la mémoire juste")],
       { text: st.reconstruct ? "Refaire" : "Reconstruire", primary: nextKey === "reconstruct", disabled: !st.analyze },
       f => launch({ kind: "reconstruct", id, options: { refine: val(f, "refine"), keep_ground: val(f, "keep_ground"),
         all_photos: val(f, "all_photos"), restart: val(f, "restart"), force: val(f, "force") } })),
@@ -675,12 +677,13 @@ async function objectView(id) {
       el("label", {}, "Hauteur réelle", el("input", { type: "number", name: "height", step: "0.001", min: "0.001", placeholder: "m" })),
       el("label", {}, "ou plus grande dimension", el("input", { type: "number", name: "longest", step: "0.001", min: "0.001", placeholder: "m" })),
       el("label", {}, "Triangles (jeu)", el("input", { type: "number", name: "game_triangles", value: "5000", min: "200", step: "100" })),
-      el("label", {}, "Texture (jeu)", el("select", { name: "game_texture" }, ["512", "1024", "2048"].map(v => el("option", { value: v, selected: v === "1024", text: v + " px" }))))],
+      el("label", {}, "Texture (jeu)", el("select", { name: "game_texture" }, ["512", "1024", "2048"].map(v => el("option", { value: v, selected: v === "1024", text: v + " px" })))),
+      el("label", {}, el("input", { type: "checkbox", name: "force" }), "passer outre la mémoire juste")],
       { text: st.optimize ? "Refaire la finition" : "Lancer la finition", primary: nextKey === "optimize", disabled: !st.reconstruct },
       f => {
         if (val(f, "height") && val(f, "longest")) return toast("Donner la hauteur ou la plus grande dimension, pas les deux.");
         launch({ kind: "optimize", id, options: { height: val(f, "height"), longest: val(f, "longest"),
-          game_triangles: val(f, "game_triangles"), game_texture: val(f, "game_texture") } });
+          game_triangles: val(f, "game_triangles"), game_texture: val(f, "game_texture"), force: val(f, "force") } });
       }),
     nextKey === "optimize");
 

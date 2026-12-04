@@ -216,7 +216,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <p class="eyebrow">Suivi du projet</p>
   <h1>Chantrea 3D Factory</h1>
   <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
-  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 19 h 45</b>. Étape en cours : <b id="etape">phase 4 ; premières vraies photos reçues, mais d'un parc et non d'un objet ; la photogrammétrie attend toujours 20 à 40 photos d'un même objet</b>.</p>
+  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 21 h 50</b>. Étape en cours : <b id="etape">phase 4 ; premières vraies photos reçues, mais d'un parc et non d'un objet ; la photogrammétrie attend toujours 20 à 40 photos d'un même objet</b>.</p>
 </header>
 
 <section id="phases" aria-label="Phases">
@@ -235,6 +235,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Fait</h3>
       <ul id="fait">
+        <li><b>Hippocampe du quai de Kampot, généré à partir d'une photo</b> (modèle « non mesuré ») : reconnaissable sous tous les angles, debout, avec son socle, accepté par Godot, en 9 min. Teinte plus bleutée que la statue. Les trois autres zips reçus sont des repérages de rues pour les circuits, une photo par lieu : rien à en tirer en photogrammétrie.</li>
         <li><b>Interface graphique</b> : « Chantrea 3D Factory » dans le menu des applications (ou <code>./chantrea-3d-gui</code>) ouvre une fenêtre qui reprend toute la chaîne à la souris. On y choisit les photos ou la vidéo, on voit chaque photo avec son flou et son groupe d'alignement, on lance les étapes une à une et on suit le calcul en direct, avec un bouton d'arrêt. Les modèles se regardent en 3D ; les modèles générés et la bibliothèque y sont aussi. Rien installé ; serveur local réservé à cette machine.</li>
         <li><b>Premières vraies photos (22, parc de Kampot)</b> : bien analysées (aucune floue), mais elles font le tour du parc, pas d'un objet ; 4 seulement se raccordent. Pas de modèle mesuré possible avec ce lot. La commande le dit désormais d'elle-même et s'arrête avant le calcul lourd.</li>
         <li><b>Repli génératif sur la statue de la sirène</b>, modèles « générés, non mesurés » : TripoSR (2 min) donne le socle mais une figure grossière ; TRELLIS.2 à une photo (10 min) une statue reconnaissable et <b>debout</b> ; à deux photos, face et dos (17 min), la queue de poisson prend sa vraie forme vue de dos. Jugé à l'œil : pas de vérité mesurée pour cette statue.</li>
@@ -259,7 +260,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Prochaine étape</h3>
       <ul id="ensuite">
-        <li>Sur secteur : reconstruction à partir des images tirées de la vidéo d'essai ; TRELLIS.2 en attention exacte. Fait sur batterie : TRELLIS.2 à deux photos. Redressement automatique essayé (pose stable de trimesh) et écarté : il couche une statue pourtant droite.</li>
+        <li>Sur batterie, quand elle est bien chargée (le portable ne travaille pas branché ; il se recharge en veille) : reconstruction à partir des images tirées de la vidéo d'essai ; TRELLIS.2 en attention exacte (environ 30 min, soit à peu près 40 % de batterie). Fait sur batterie : TRELLIS.2 à deux photos. Redressement automatique essayé (pose stable de trimesh) et écarté : il couche une statue pourtant droite.</li>
         <li>Premier essai sur un vrai objet, en photos ou en vidéo : il dira si l'analyse, le détourage du sol et les seuils tiennent hors synthèse.</li>
         <li>Adaptateur 3D Buggy, sur une branche dédiée du jeu : attend deux décisions de ta part (ci-contre).</li>
         <li>Finition : nouveau dépliage UV, cuisson des textures, niveaux de détail.</li>
@@ -269,7 +270,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <h3>J'attends de toi</h3>
       <ul id="attente">
         <li><b>Essayer l'interface</b> : « Chantrea 3D Factory » dans le menu des applications. Me dire ce qui manque ou gêne.</li>
-        <li><b>Brancher le chargeur</b> : batterie à 23 % à 19 h 43, sur batterie. Sous 20 %, les calculs lourds se refusent d'eux-mêmes.</li>
+        <li><b>Mémoire juste pour les essais lourds</b> : 5,5 Gio disponibles à 21 h 06, il en faut 6 ; les autres programmes ouverts occupent 12 Gio de mémoire compressée. Fermer des programmes, ou m'autoriser à passer outre (le calcul se limite alors à environ 4,5 Gio). </li>
         <li><b>L'objet de test</b> : le lot du parc ne suffit pas. Il faut 20 à 40 photos <b>d'un seul objet</b> mat, en un tour complet, chaque photo à 10 à 20° de la précédente, sans zoomer ; ou une vidéo de 30 à 60 s en tournant lentement autour de lui. La statue de la sirène irait très bien. Puis <code>./chantrea-3d run &lt;dossier ou vidéo&gt; --height &lt;hauteur en mètres&gt;</code>.</li>
         <li><b>Adaptateur 3D Buggy, deux décisions</b> : acceptes-tu des fichiers binaires (modèle et texture) dans le dépôt du jeu, qui n'en contient aucun aujourd'hui ? Et puis-je y créer une branche dédiée, alors que d'autres sessions y travaillent ?</li>
       </ul>
@@ -432,6 +433,14 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
 <section id="journal">
   <h2>Journal</h2>
   <ol class="journal" id="journal-lignes">
+    <li>
+      <time datetime="2026-12-04T21:35">4 décembre 2026, 21 h 10 à 21 h 35</time>
+      <p>Trois zips des derniers jours décompressés, importés et analysés depuis l'interface : des repérages de rues, une photo par lieu, pas des tours d'objet. Hippocampe du quai généré par TRELLIS.2 à partir d'une photo, socle rajouté au détourage : accepté par Godot, debout. Téléchargement imprévu de 176 Mo dans <code>~/.rembg</code>, de mon fait, supprimé à ta demande. Retouches de l'interface poussées sur <code>main</code>. Rien installé.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-04T21:10">4 décembre 2026, 21 h 00 à 21 h 10</time>
+      <p>Reprise. Reconstruction de l'essai vidéo lancée depuis l'interface, arrêtée par le garde-fou de mémoire (5,5 Gio sur 6) ; non forcée. Interface : un fichier d'état par serveur, case « passer outre la mémoire juste » ajoutée. Rien installé, rien supprimé.</p>
+    </li>
     <li>
       <time datetime="2026-12-04T19:45">4 décembre 2026, 19 h 30 à 19 h 45</time>
       <p>Interface graphique : serveur local en Python (127.0.0.1, jeton) et page en un fichier, ouverte comme l'éditeur de circuits. Elle lance les commandes existantes, une à la fois. Trois défauts trouvés en l'essayant et corrigés : le bouton d'arrêt sans effet, les photos HEIC hors de leur groupe d'alignement, « Reconstruire » proposé pour un lot de 4 photos alignées. 5 tests de plus (48 réussis). Rien installé, rien supprimé. À la demande : entrée « Chantrea 3D Factory » ajoutée au menu des applications, puis tout poussé sur <code>main</code>.</p>

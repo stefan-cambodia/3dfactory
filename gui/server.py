@@ -36,7 +36,13 @@ from processing import preflight, settings  # noqa: E402
 from processing.image_analysis import importer  # noqa: E402
 
 PAGE = Path(__file__).resolve().parent / "index.html"
-STATE_FILE = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}") / "chantrea-3d-gui.json"
+DEFAULT_PORT = 8765
+
+
+def state_file(port: int) -> Path:
+    """Adresse et jeton du serveur, pour le lanceur. Un fichier par port : un serveur d'essai ne cache pas l'autre."""
+    runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    return runtime / ("chantrea-3d-gui.json" if port == DEFAULT_PORT else f"chantrea-3d-gui-{port}.json")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 PHOTO_EXT = {"jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "webp"}
@@ -621,7 +627,7 @@ class App:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="interface graphique locale de Chantrea 3D Factory")
-    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--port", type=int, default=DEFAULT_PORT)
     a = ap.parse_args()
     app = App(a.port)
     httpd = ThreadingHTTPServer(("127.0.0.1", a.port), Handler)
@@ -629,6 +635,7 @@ def main() -> int:
     httpd.app = app  # type: ignore[attr-defined]
     url = f"http://127.0.0.1:{a.port}/?t={app.token}"
     # Le jeton est rangé dans le dossier d'exécution de l'utilisateur (lisible par lui seul) pour le lanceur.
+    STATE_FILE = state_file(a.port)
     STATE_FILE.write_text(json.dumps({"pid": os.getpid(), "port": a.port, "url": url}), encoding="utf-8")
     os.chmod(STATE_FILE, 0o600)
     print("Chantrea 3D Factory, interface :", url, flush=True)
