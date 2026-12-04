@@ -62,6 +62,8 @@ Une génération TRELLIS.2 a été lancée à 19 h 00 sur une photo de la média
 
 Batterie : 35 % à 19 h 23, sur batterie.
 
+À 19 h 35, à la demande : tout le travail de la soirée committé et poussé sur `main` (`9c6cfa5`). Le dossier de la médiathèque reste hors du dépôt.
+
 Redressement automatique essayé et **écarté** : la « pose stable » de trimesh, qui cherche la face d'appui la plus probable, trouve bien la statue de TripoSR debout (5° d'écart), mais couche à 107° celle de TRELLIS.2, pourtant droite. Sur le modèle de synthèse penché de 54°, aucune de ses poses ne correspond au bon redressement. Rien n'a été intégré au code.
 
 ### Code

@@ -216,7 +216,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <p class="eyebrow">Suivi du projet</p>
   <h1>Chantrea 3D Factory</h1>
   <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
-  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 19 h 30</b>. Étape en cours : <b id="etape">phase 4 ; premières vraies photos reçues, mais d'un parc et non d'un objet ; la photogrammétrie attend toujours 20 à 40 photos d'un même objet</b>.</p>
+  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 19 h 40</b>. Étape en cours : <b id="etape">phase 4 ; premières vraies photos reçues, mais d'un parc et non d'un objet ; la photogrammétrie attend toujours 20 à 40 photos d'un même objet</b>.</p>
 </header>
 
 <section id="phases" aria-label="Phases">
@@ -247,7 +247,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
         <li>Garde-fous avant chaque étape lourde : disque monté, espace, mémoire, batterie, un seul calcul à la fois. Ils ont arrêté un lancement aujourd'hui, faute de mémoire.</li>
         <li><b>TripoSR fonctionne de bout en bout</b> sur la carte Intel : une photo → modèle texturé accepté par Godot, en 3 à 4 min, 2,5 Gio de mémoire au plus. Fidélité mesurée sur synthèse : 5 cm d'écart médian sur un objet de 2,65 m avec une vue en biais, 14 cm avec une vue de face, qui cache la profondeur. La photogrammétrie fait 50 à 70 fois mieux.</li>
         <li><b>Modélisation à partir d'une ou deux photos, en place sauf les poids</b> : commande <code>tools/generate_from_photos.py</code>, deux moteurs (TRELLIS.2 pour 1 ou 2 photos fusionnées, TripoSR pour 1 photo), détourage automatique, même finition Blender et même contrôle Godot. Chaque sortie est marquée « générée, non mesurée ».</li>
-        <li>Projet sur GitHub, dépôt public <code>stefan-cambodia/3dfactory</code>, sans environnements ni poids. Le travail du 4 décembre y est, sur <code>main</code>.</li>
+        <li>Projet sur GitHub, dépôt public <code>stefan-cambodia/3dfactory</code>, sans environnements ni poids. Le travail du 4 décembre y est, sur <code>main</code>, jusqu'aux vraies photos du soir (commit <code>9c6cfa5</code>).</li>
         <li><b>Chaîne complète validée sur 24 images de synthèse</b> : alignement, maillage texturé, finition Blender, deux GLB chargés par Godot. 2 min 40 s, 0,1 Gio de fichiers.</li>
         <li><b>Détourage du sol écrit</b> : le sol est retrouvé et retiré, l'objet posé à Z = 0. Surface retrouvée : 96 % (77 % avant), précision médiane 1,9 mm sur un objet de 2,65 m.</li>
         <li>Quatre défauts trouvés par cet essai et corrigés : texture noire (OpenMVS), texture illisible par Godot (Blender), modèle renversé, mémoire de l'alignement.</li>
@@ -270,7 +270,6 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
         <li><b>Brancher le chargeur</b> : batterie à 35 % à 19 h 23, sur batterie. Sous 20 %, les calculs lourds se refusent d'eux-mêmes.</li>
         <li><b>L'objet de test</b> : le lot du parc ne suffit pas. Il faut 20 à 40 photos <b>d'un seul objet</b> mat, en un tour complet, chaque photo à 10 à 20° de la précédente, sans zoomer ; ou une vidéo de 30 à 60 s en tournant lentement autour de lui. La statue de la sirène irait très bien. Puis <code>./chantrea-3d run &lt;dossier ou vidéo&gt; --height &lt;hauteur en mètres&gt;</code>.</li>
         <li><b>Adaptateur 3D Buggy, deux décisions</b> : acceptes-tu des fichiers binaires (modèle et texture) dans le dépôt du jeu, qui n'en contient aucun aujourd'hui ? Et puis-je y créer une branche dédiée, alors que d'autres sessions y travaillent ?</li>
-        <li>Me dire si je committe et pousse l'entrée vidéo.</li>
       </ul>
     </div>
   </div>
@@ -433,7 +432,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <ol class="journal" id="journal-lignes">
     <li>
       <time datetime="2026-12-04T19:30">4 décembre 2026, 18 h 00 à 19 h 30</time>
-      <p>22 photos HEIC reçues (parc de Kampot). Analyse <code>ok</code>, mais 4 photos alignées sur 22 : le lot fait le tour du parc, pas d'un objet. Ajout d'un arrêt sous 5 photos alignées, avec un message qui explique la prise de vue ; 5 tests de plus (43 réussis). Repli génératif sur la statue : TripoSR, TRELLIS.2 à une puis deux photos, tous acceptés par Godot, debout, sans erreur du pilote. Puis TRELLIS.2 sur une statue équestre de la médiathèque, dalle inventée sous les sabots. Session interrompue deux fois ; journal reconstitué d'après les fichiers. Rien installé, rien supprimé, rien poussé.</p>
+      <p>22 photos HEIC reçues (parc de Kampot). Analyse <code>ok</code>, mais 4 photos alignées sur 22 : le lot fait le tour du parc, pas d'un objet. Ajout d'un arrêt sous 5 photos alignées, avec un message qui explique la prise de vue ; 5 tests de plus (43 réussis). Repli génératif sur la statue : TripoSR, TRELLIS.2 à une puis deux photos, tous acceptés par Godot, debout, sans erreur du pilote. Puis TRELLIS.2 sur une statue équestre de la médiathèque, dalle inventée sous les sabots. Session interrompue deux fois ; journal reconstitué d'après les fichiers. Rien installé, rien supprimé. Puis, à la demande : tout poussé sur <code>main</code> (<code>9c6cfa5</code>).</p>
     </li>
     <li>
       <time datetime="2026-12-04T16:40">4 décembre 2026, 16 h 27 à 16 h 40</time>
