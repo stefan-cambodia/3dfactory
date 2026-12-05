@@ -4,6 +4,12 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-05, soir — Envoi sur GitHub
+
+Demande : « commit, push, on reprend demain matin cette session ». Commit `da10d79` sur `main` de `stefan-cambodia/3dfactory`, poussé : 47 fichiers, 100 tests réussis. Vérifié avant l'envoi : aucun nom ni e-mail. La seule position réelle, celle du rond-point dans l'exemple de paquet de `docs/PROMPT_EDITEUR_CIRCUITS.md`, a été remplacée par une position inventée.
+
+---
+
 ## 2026-12-05, soir — Mesure sur photo sans erreur de perspective
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : ma fiche d'essai `workspace/rdpoint/photos_situees/` ; aucune mesure enregistrée sur le rond-point.**

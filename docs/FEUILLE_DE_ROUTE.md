@@ -37,5 +37,5 @@ Mise à jour le 5 décembre 2026. Ce qui est fait est dans `docs/JOURNAL.md` ; c
 
 ## En attente de toi
 
-- Pousser sur GitHub : **36 fichiers changés** depuis le dernier envoi (`3bb3e9e`). Je ne commite et ne pousse que sur ta demande.
+- GitHub : tout est poussé le 5 décembre au soir (`da10d79`). Je ne commite et ne pousse que sur ta demande.
 - Les décisions du projet de contributions (15), quand tu veux.
