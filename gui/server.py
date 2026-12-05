@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import io
 import json
+import math
 import mimetypes
 import os
 import re
@@ -33,6 +34,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from processing import preflight, settings  # noqa: E402
+from processing import model_import  # noqa: E402
 from processing.image_analysis import importer  # noqa: E402
 
 PAGE = Path(__file__).resolve().parent / "index.html"
@@ -44,6 +46,7 @@ def state_file(port: int) -> Path:
     runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
     return runtime / ("chantrea-3d-gui.json" if port == DEFAULT_PORT else f"chantrea-3d-gui-{port}.json")
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
+MEASURES = "mesures.json"   # mesures d'échelle faites dans l'interface (workspace/<objet>/)
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,79}$")
 PHOTO_EXT = {"jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "webp"}
 SERVED_EXT = {".glb", ".png", ".jpg", ".jpeg", ".json", ".log", ".txt"}
@@ -51,6 +54,8 @@ PY = str(ROOT / ".venv" / "bin" / "python")
 PY_GEN = str(ROOT / ".venv-gen" / "bin" / "python")
 CLI = str(ROOT / "tools" / "chantrea_3d.py")
 GEN = str(ROOT / "tools" / "generate_from_photos.py")
+SHOW = str(ROOT / "tools" / "show_in_blender.py")
+MODEL_EXT = {e.lstrip(".") for e in model_import.FORMATS}
 
 
 def _read(path: Path):
@@ -105,6 +110,67 @@ def machine(cfg: dict) -> dict:
     return out
 
 
+# ------------------------------------------------------------------------------------------- Blender, montage
+def open_in_blender(cfg: dict, body: dict) -> dict:
+    """Ouvre Blender avec son interface, détaché de ce serveur : un GLB fini (path, relatif au disque de données,
+    dans workspace/ ou library/), ou le fichier d'origine d'un modèle importé (source_of : son dossier)."""
+    import shutil
+
+    blender = shutil.which("blender")
+    if not blender:
+        raise ValueError("Blender introuvable")
+    data_root = cfg["paths"]["data_root"]
+    allowed = [cfg["paths"]["workspace"], cfg["paths"]["library"]]
+    if body.get("source_of"):
+        rel = str(body["source_of"])
+        folder = (data_root / rel).resolve()
+        meta = _read(folder / "export" / "metadata.json") if ".." not in Path(rel).parts \
+            and _under(folder, [cfg["paths"]["workspace"] / model_import.FOLDER]) else None
+        src = Path((meta or {}).get("source", {}).get("file") or "")
+        if not meta or not src.is_file():
+            raise ValueError("fichier d'origine introuvable")
+        if src.suffix.lower() == ".blend":
+            argv, what = [blender, str(src)], src.name
+        else:
+            argv, what = [blender, "--python", SHOW, "--", str(src)], src.name
+    else:
+        paths = body.get("paths") or [body.get("path")]
+        files = []
+        for rel in paths[:3]:
+            rel = str(rel or "")
+            p = (data_root / rel).resolve()
+            if ".." in Path(rel).parts or not _under(p, allowed) or p.suffix.lower() != ".glb" or not p.is_file():
+                raise ValueError(f"modèle introuvable : {rel!r}")
+            files.append(str(p))
+        if not files:
+            raise ValueError("aucun modèle")
+        argv, what = [blender, "--python", SHOW, "--", *files], ", ".join(Path(f).name for f in files)
+    logs = cfg["paths"]["logs"] / "gui"
+    logs.mkdir(parents=True, exist_ok=True)
+    with open(logs / "blender.log", "ab") as log:
+        proc = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT,
+                                start_new_session=True, cwd=str(Path.home()))
+    return {"pid": proc.pid, "opened": what}
+
+
+def mount_data_disk(cfg: dict) -> dict:
+    """Monte le disque de données par udisks (sans sudo), d'après le nom de volume dans le chemin configuré."""
+    data_root = cfg["paths"]["data_root"]
+    if data_root.is_dir():
+        return {"mounted": True, "message": "déjà monté"}
+    media = Path(f"/run/media/{os.environ.get('USER', '')}")
+    if media not in data_root.parents:
+        raise ValueError(f"le disque de données n'est pas sous {media} : le monter à la main")
+    label = data_root.relative_to(media).parts[0]
+    device = Path("/dev/disk/by-label") / label
+    if not device.exists():
+        raise ValueError(f"volume « {label} » absent : brancher le disque")
+    proc = subprocess.run(["udisksctl", "mount", "-b", str(device)], capture_output=True, text=True, timeout=60)
+    if proc.returncode != 0:
+        raise ValueError((proc.stderr or proc.stdout).strip()[-300:] or "montage refusé")
+    return {"mounted": data_root.is_dir(), "message": proc.stdout.strip()}
+
+
 # ----------------------------------------------------------------------------------------------------- objects
 def object_ids(cfg: dict) -> list[str]:
     root = cfg["paths"]["input"]
@@ -137,7 +203,175 @@ def object_summary(cfg: dict, object_id: str) -> dict:
         },
         "thumb": manifest["photos"][0]["name"] if manifest["photos"] else None,
         "preview": (work / "export" / "preview.png").is_file(),
+        # Pour l'accueil : ce qui manque encore à un modèle fini.
+        "scale_known": bool(((stages.get("blender", {}).get("stats") or {}).get("scale") or {}).get("known")),
+        "recipe": bool(((meta or {}).get("adapters") or {}).get("3d_buggy")),
+        "located": bool(((meta or {}).get("location") or {}).get("lat")),
+        "gap_deg": (stages.get("coverage") or {}).get("largest_azimuth_gap_deg"),
+        "city": ((meta or {}).get("place") or {}).get("city"),
     }
+
+
+# ------------------------------------------------------------------------------------------- images de vidéo
+def gopro_full(src: Path) -> Path:
+    """La vidéo pleine définition d'une copie GoPro basse définition (GL010043.LRV → GX010043.MP4), sinon elle-même."""
+    if src.suffix.lower() == ".lrv" and src.name[:2].upper() == "GL":
+        for ext in (".MP4", ".mp4"):
+            full = src.with_name("GX" + src.stem[2:] + ext)
+            if full.is_file():
+                return full
+    return src
+
+
+def gopro_proxy(src: Path) -> Path:
+    """Pour un aperçu rapide : la copie basse définition GoPro si elle existe (GX…MP4 → GL…LRV)."""
+    if src.name[:2].upper() == "GX":
+        for ext in (".LRV", ".lrv"):
+            low = src.with_name("GL" + src.stem[2:] + ext)
+            if low.is_file():
+                return low
+    return src
+
+
+def video_info(src: Path) -> dict:
+    from processing.image_analysis import lens, video
+
+    full = gopro_full(src)
+    info = video.probe(full)
+    gp = lens.gopro_lens(full)
+    return {"path": str(full), "name": full.name, "duration_s": info["duration_s"], "width": info["width"],
+            "height": info["height"], "fps": info["fps"], "gopro": bool(gp), "camera": (gp or {}).get("camera"),
+            "proxy": gopro_proxy(full).name if gopro_proxy(full) != full else None}
+
+
+def video_preview(cfg: dict, src: Path, t: float, side: int) -> bytes:
+    """Aperçu d'un instant d'une vidéo (non redressé), depuis la copie basse définition GoPro si elle existe."""
+    import hashlib
+
+    src = gopro_proxy(gopro_full(src))
+    st = src.stat()
+    key = hashlib.sha1(f"{src}|{st.st_size}|{int(st.st_mtime)}|{t:.1f}|{side}".encode()).hexdigest()[:20] + ".jpg"
+    cache = cfg["paths"]["cache"] / "gui_thumbs"
+    if (cache / key).is_file():
+        return (cache / key).read_bytes()
+    data = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{max(0.0, t):.2f}", "-i", str(src),
+                           "-frames:v", "1", "-vf", f"scale={side}:-2", "-f", "image2", "-c:v", "mjpeg", "-q:v", "4",
+                           "-"], capture_output=True, timeout=60, check=True).stdout
+    if not data:
+        raise ValueError("pas d'image à cet instant")
+    cache.mkdir(parents=True, exist_ok=True)
+    (cache / key).write_bytes(data)
+    return data
+
+
+def grab_frame(cfg: dict, src: Path, t: float, undistort: bool) -> dict:
+    """Tire l'image pleine définition par la commande `frame` (même chemin qu'en ligne de commande)."""
+    if not cfg["paths"]["data_root"].is_dir():
+        raise ValueError("disque de données absent")
+    argv = [PY, "-B", CLI, "frame", str(gopro_full(src)), "--at", f"{t:.3f}"] + ([] if undistort else ["--raw"])
+    r = subprocess.run(argv, cwd=ROOT, capture_output=True, text=True, timeout=180)
+    if r.returncode:
+        raise ValueError((r.stdout + r.stderr).strip().splitlines()[-1] if (r.stdout + r.stderr).strip() else "échec")
+    line = next((l for l in r.stdout.splitlines() if l.startswith("image : ")), None)
+    if not line:
+        raise ValueError("image non écrite")
+    out = Path(line[len("image : "):])
+    sheet = _read(out.with_suffix(".json")) or {}
+    return {"path": str(out), "rel": str(out.relative_to(cfg["paths"]["data_root"])), "undistorted": sheet.get("undistorted"),
+            "note": sheet.get("note"), "text": r.stdout.strip()}
+
+
+# --------------------------------------------------------------------- photo située dans la reconstruction
+def situate_problem(work: Path) -> str | None:
+    from processing.photogrammetry import photo_in_model as pm
+
+    return pm.situation_problem(work)
+
+
+def _situate_photo(cfg: dict, body: dict) -> tuple[str, Path]:
+    """Objet et photo d'une demande : une photo de l'objet (par son nom) ou une photo du disque (chemin)."""
+    object_id = str(body.get("id") or "")
+    if not ID_RE.match(object_id) or not (cfg["paths"]["workspace"] / object_id).is_dir():
+        raise ValueError("objet inconnu")
+    if body.get("photo"):
+        name = Path(str(body["photo"])).name
+        photo = cfg["paths"]["input"] / object_id / "original" / name
+    else:
+        photo = Path(str(body.get("path") or ""))
+        if not _under(photo, _browse_roots(cfg)):
+            raise ValueError("photo hors des dossiers permis")
+    if not photo.is_file() or photo.suffix.lower().lstrip(".") not in PHOTO_EXT:
+        raise ValueError("photo introuvable")
+    return object_id, photo
+
+
+def situate(cfg: dict, body: dict) -> dict:
+    """Situe la photo (commande `situate`, environ 20 s), puis rend sa fiche."""
+    from processing.photogrammetry import photo_in_model as pm
+
+    object_id, photo = _situate_photo(cfg, body)
+    work = cfg["paths"]["workspace"] / object_id
+    if (problem := pm.situation_problem(work)):
+        raise ValueError(problem)
+    r = subprocess.run([PY, "-B", CLI, "situate", object_id, str(photo)], cwd=ROOT, capture_output=True, text=True,
+                       timeout=600)
+    sheet = _read(pm.situated_file(photo, work))
+    if r.returncode or not sheet:
+        lines = (r.stdout + r.stderr).strip().splitlines()
+        raise ValueError(lines[-1] if lines else "échec")
+    return {k: sheet.get(k) for k in ("ok", "reason", "inliers", "matches", "reprojection_px_median", "seconds")}
+
+
+def measure_situated(cfg: dict, body: dict) -> dict:
+    """Taille, dans le repère du modèle, de la référence cliquée sur une photo située ; et hauteur du modèle."""
+    from processing.photogrammetry import photo_in_model as pm
+
+    object_id, photo = _situate_photo(cfg, body)
+    work = cfg["paths"]["workspace"] / object_id
+    sheet = _read(pm.situated_file(photo, work))
+    if not sheet or not sheet.get("ok"):
+        raise ValueError("photo pas encore située")
+    pts = body.get("points")
+    if not (isinstance(pts, list) and len(pts) == 2 and all(isinstance(p, list) and len(p) == 2 for p in pts)):
+        raise ValueError("deux points attendus")
+    a, b = ([float(v) for v in p] for p in pts)
+    if not all(math.isfinite(v) and -0.5 <= v <= 1.5 for v in a + b):
+        raise ValueError("points hors de la photo")
+    frame = pm.model_frame(work)
+    size = pm.measure(sheet, frame["M"], str(body.get("kind")), a, b)
+    if not size > 0:
+        raise ValueError("mesure nulle ou négative : le pied et le sommet sont-ils bien cliqués ?")
+    return {"size": size, "top": frame["top"], "scale_factor": frame["scale_factor"]}
+
+
+def save_measures(cfg: dict, body: dict) -> dict:
+    """Garde les mesures d'échelle d'un objet (photo ou vue 3D), pour savoir d'où vient sa hauteur réelle."""
+    object_id = str(body.get("id") or "")
+    if not ID_RE.match(object_id) or not (cfg["paths"]["workspace"] / object_id).is_dir():
+        raise ValueError("objet inconnu")
+    raw = body.get("measures")
+    if not isinstance(raw, list) or len(raw) > 50:
+        raise ValueError("mesures : une liste de 50 au plus")
+    text = lambda v, n=120: str(v)[:n] if v is not None else None
+    num = lambda v: round(float(v), 6) if isinstance(v, (int, float)) and math.isfinite(v) and v >= 0 else None
+    clean = []
+    for m in raw:
+        if not isinstance(m, dict):
+            raise ValueError("mesure illisible")
+        entry = {"how": text(m.get("how"), 20), "photo": text(m.get("photo")), "what": text(m.get("what"), 40),
+                 "ref_label": text(m.get("ref_label")), "ref_m": num(m.get("ref_m")), "ref_px": num(m.get("ref_px")),
+                 "obj_px": num(m.get("obj_px")), "result_m": num(m.get("result_m")), "at": text(m.get("at"), 25)}
+        if m.get("situated"):
+            entry |= {"situated": True, "ref_kind": text(m.get("ref_kind"), 10), "ref_model": num(m.get("ref_model")),
+                      "top_model": num(m.get("top_model"))}
+        if entry["result_m"] is None or entry["how"] not in ("photo", "3d"):
+            raise ValueError("mesure sans résultat")
+        clean.append(entry)
+    target = cfg["paths"]["workspace"] / object_id / MEASURES
+    tmp = target.with_name(target.name + ".part")
+    tmp.write_text(json.dumps({"v": 1, "measures": clean}, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, target)
+    return {"saved": len(clean)}
 
 
 def object_detail(cfg: dict, object_id: str) -> dict:
@@ -176,6 +410,7 @@ def object_detail(cfg: dict, object_id: str) -> dict:
             "seconds": sfm.get("seconds")},
         "coverage": stages.get("coverage"),
         "reconstruct": {"done": report.get("reconstructed"), "seconds": report.get("reconstruct_seconds"),
+                        "stopped": report.get("stopped"),
                         "started": report.get("started"),
                         "texture_dark_fraction": stages.get("texture_check", {}).get("dark_fraction")},
         "optimize": None if not blender else {"bbox": blender.get("bbox_size"), "scale": blender.get("scale"),
@@ -183,6 +418,8 @@ def object_detail(cfg: dict, object_id: str) -> dict:
                                                             blender.get("game_triangles")]},
         "export": _read(work / "export" / "metadata.json"),
         "published": published,
+        "measures": (_read(work / MEASURES) or {}).get("measures", []),
+        "situate": situate_problem(work),
         "files": files,
     }
 
@@ -193,6 +430,7 @@ def generated_models(cfg: dict) -> list[dict]:
     root = cfg["paths"]["workspace"]
     if not root.is_dir():
         return out
+    published = _published_ids(cfg)
     for meta_path in sorted(root.glob("*/metadata.json")) + sorted(root.glob("*/*/metadata.json")) \
             + sorted(root.glob("*/*/*/metadata.json")):
         meta = _read(meta_path)
@@ -209,7 +447,41 @@ def generated_models(cfg: dict) -> list[dict]:
                     "collision": _collision_summary(meta.get("collision")),
                     "files": {k: f"{rel}/{v}" for k, v in (meta.get("files") or {}).items()
                               if (d / v).is_file()},
-                    "inputs": [f"{rel}/{p.name}" for p in sorted(d.glob("input_*.png"))]})
+                    "inputs": [f"{rel}/{p.name}" for p in sorted(d.glob("input_*.png"))],
+                    "library_id": importer.slugify(d.name), "published": importer.slugify(d.name) in published,
+                    "buggy": (meta.get("adapters") or {}).get("3d_buggy"), "location": meta.get("location"), "place": meta.get("place")})
+    out.sort(key=lambda m: m.get("created") or "", reverse=True)
+    return out
+
+
+def _published_ids(cfg: dict) -> set[str]:
+    return {o["id"] for o in (_read(cfg["paths"]["library"] / "index.json") or {"objects": []})["objects"]}
+
+
+def imported_models(cfg: dict) -> list[dict]:
+    """Modèles 3D déjà faits, importés d'un fichier (workspace/importes/<id>/, fiche dans export/)."""
+    root = cfg["paths"]["workspace"] / model_import.FOLDER
+    out = []
+    if not root.is_dir():
+        return out
+    published = _published_ids(cfg)
+    for meta_path in sorted(root.glob("*/export/metadata.json")):
+        meta = _read(meta_path)
+        if not meta:
+            continue
+        d = meta_path.parent.parent
+        rel = d.relative_to(cfg["paths"]["data_root"]).as_posix()
+        source = meta.get("source") or {}
+        out.append({"path": rel, "id": meta.get("id"), "name": meta.get("name"), "category": meta.get("category"),
+                    "source": source, "source_exists": bool(source.get("file")) and Path(source["file"]).is_file(),
+                    "scale": meta.get("scale"), "unit": meta.get("unit"), "size": meta.get("size"),
+                    "triangles": meta.get("triangles"), "textures": meta.get("textures"),
+                    "conversion": meta.get("conversion"), "godot": meta.get("godot"), "created": meta.get("created"),
+                    "seconds": meta.get("seconds"), "collision": _collision_summary(meta.get("collision")),
+                    "files": {k: f"{rel}/export/{v}" for k, v in (meta.get("files") or {}).items()
+                              if (d / "export" / v).is_file()},
+                    "published": meta.get("id") in published,
+                    "buggy": (meta.get("adapters") or {}).get("3d_buggy"), "location": meta.get("location"), "place": meta.get("place")})
     out.sort(key=lambda m: m.get("created") or "", reverse=True)
     return out
 
@@ -273,18 +545,49 @@ def thumbnail(cfg: dict, source: Path, side: int = 360) -> bytes:
 class Jobs:
     """Un calcul à la fois, lancé par l'interface. Sortie écrite au fil de l'eau dans logs/gui/."""
 
+    KEEP = 60   # calculs gardés dans l'historique (logs/gui/history.json)
+
     def __init__(self, cfg: dict):
         self.cfg = cfg
         self.lock = threading.Lock()
         self.current: dict | None = None
-        self.history: list[dict] = []
-        self.counter = 0
+        self.history: list[dict] = self._load()
+        self.counter = max((j.get("n", 0) for j in self.history), default=0)
+
+    # Historique gardé d'un lancement à l'autre, avec la batterie au début et à la fin de chaque calcul : c'est
+    # ainsi que le coût réel d'une étape en batterie se mesure, au lieu de s'estimer.
+    def _history_file(self) -> Path:
+        return self.cfg["paths"]["logs"] / "gui" / "history.json"
+
+    def _load(self) -> list[dict]:
+        try:
+            jobs = json.loads(self._history_file().read_text(encoding="utf-8")).get("jobs", [])
+        except (OSError, ValueError):
+            return []
+        for j in jobs:
+            if j.get("status") == "running":
+                j["status"] = "interrompu"   # le serveur s'est arrêté pendant le calcul
+        return jobs[:self.KEEP]
+
+    def _save(self) -> None:
+        try:
+            target = self._history_file()
+            target.parent.mkdir(parents=True, exist_ok=True)
+            tmp = target.with_name(target.name + ".part")
+            tmp.write_text(json.dumps({"v": 1, "jobs": [self.public(j) for j in self.history]}, indent=1,
+                                      ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, target)
+        except OSError:
+            pass   # disque de données absent : l'historique reste en mémoire
 
     def public(self, job: dict | None) -> dict | None:
         if job is None:
             return None
-        return {k: job[k] for k in ("n", "kind", "label", "target", "argv_text", "started", "finished",
-                                    "status", "returncode", "log")}
+        out = {k: job.get(k) for k in ("n", "kind", "label", "target", "argv_text", "started", "finished",
+                                       "status", "returncode", "log", "battery", "seconds")}
+        if out["seconds"] is None and job.get("t0"):
+            out["seconds"] = round(time.time() - job["t0"])
+        return out
 
     def start(self, kind: str, label: str, target: str | None, argv: list[str], *, cwd: Path = ROOT) -> dict:
         with self.lock:
@@ -294,7 +597,8 @@ class Jobs:
             logs = self.cfg["paths"]["logs"] / "gui"
             logs.mkdir(parents=True, exist_ok=True)
             stamp = time.strftime("%Y%m%d-%H%M%S")
-            log = logs / f"{stamp}-{kind}{'-' + target if target else ''}.log"
+            safe = re.sub(r"[^\w.-]+", "_", target)[-80:] if target else ""
+            log = logs / f"{stamp}-{kind}{'-' + safe if safe else ''}.log"
             argv_text = " ".join(a if re.match(r"^[\w./:=+-]+$", a) else repr(a) for a in argv)
             fh = open(log, "w", encoding="utf-8")
             fh.write(f"# {time.strftime('%Y-%m-%d %H:%M:%S')} {argv_text}\n")
@@ -304,7 +608,8 @@ class Jobs:
                                     env=env, start_new_session=True)
             job = {"n": self.counter, "kind": kind, "label": label, "target": target, "argv_text": argv_text,
                    "started": time.strftime("%Y-%m-%d %H:%M:%S"), "finished": None, "status": "running",
-                   "returncode": None, "log": str(log), "proc": proc, "fh": fh}
+                   "returncode": None, "log": str(log), "proc": proc, "fh": fh, "t0": time.time(),
+                   "battery": [preflight.power().get("battery_percent"), None], "seconds": None}
             self.current = job
             threading.Thread(target=self._wait, args=(job,), daemon=True).start()
             return job
@@ -316,10 +621,13 @@ class Jobs:
         with self.lock:
             job["returncode"] = code
             job["finished"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            job["seconds"] = round(time.time() - job["t0"])
+            job["battery"][1] = preflight.power().get("battery_percent")
             if job["status"] == "running":
                 job["status"] = "ok" if code == 0 else "failed"
             self.history.insert(0, job)
-            del self.history[20:]
+            del self.history[self.KEEP:]
+            self._save()
 
     def stop(self) -> bool:
         job = self.current
@@ -344,7 +652,7 @@ class Jobs:
     def tail(self, n: int, offset: int) -> dict:
         job = self.current if self.current and self.current["n"] == n else \
             next((j for j in self.history if j["n"] == n), None)
-        if job is None:
+        if job is None or not Path(job["log"]).is_file():
             raise LookupError(n)
         with open(job["log"], "rb") as fh:
             fh.seek(offset)
@@ -383,6 +691,8 @@ def build_job(cfg: dict, body: dict) -> tuple[str, str, str | None, list[str]]:
         for s in sources:
             if not s.exists() or not _under(s, _browse_roots(cfg)):
                 raise ValueError(f"source introuvable ou hors des dossiers permis : {s}")
+            if s.is_file() and s.suffix.lower().lstrip(".") not in PHOTO_EXT | importer.VIDEO_EXTENSIONS | {"zip"}:
+                raise ValueError(f"ni photo, ni vidéo, ni archive .zip : {s.name}")
         argv = cli + ["import", *map(str, sources)]
         object_id = None
         if body.get("id"):
@@ -390,6 +700,10 @@ def build_job(cfg: dict, body: dict) -> tuple[str, str, str | None, list[str]]:
             argv += ["--id", object_id]
         if (f := _num(o.get("frames"), int, 5, 400)) is not None:
             argv += ["--frames", str(f)]
+        if (c := _num(o.get("crop_bottom"), float, 0, 0.6)):
+            argv += ["--crop-bottom", f"{c:g}"]
+        if o.get("no_undistort"):
+            argv += ["--no-undistort"]
         return kind, f"Import{' de ' + object_id if object_id else ''}", object_id, argv
     if kind == "analyze":
         object_id = need_id()
@@ -421,16 +735,92 @@ def build_job(cfg: dict, body: dict) -> tuple[str, str, str | None, list[str]]:
         if o.get("name"):
             argv += ["--name", str(o["name"])[:120]]
         return kind, f"Export de {object_id}", object_id, argv
+    def model_path(*folders):
+        rel = str(body.get("path") or "")
+        folder = (cfg["paths"]["data_root"] / rel).resolve()
+        roots = [cfg["paths"]["workspace"] / f for f in folders]
+        if not rel or ".." in Path(rel).parts or not _under(folder, roots) \
+                or not (folder / "export" / "model_high.glb").is_file():
+            raise ValueError(f"modèle introuvable : {rel!r}")
+        return rel, folder
+
+    if kind == "model":
+        src = Path(str(body.get("file") or ""))
+        if not src.is_file() or not _under(src, _browse_roots(cfg)) or src.suffix.lower().lstrip(".") not in MODEL_EXT:
+            raise ValueError(f"fichier 3D introuvable ou refusé : {src}")
+        model_id = importer.slugify(body.get("id") or src.stem)
+        if not NAME_RE.match(model_id):
+            raise ValueError("nom invalide")
+        argv = cli + ["model", str(src), "--id", model_id] + flag("replace", "--replace")
+        if o.get("name"):
+            argv += ["--name", str(o["name"])[:120]]
+        if o.get("real_size") is False:
+            argv += ["--unknown-scale"]
+        if (h := _num(o.get("height"), float, 0.001, 1000)) is not None:
+            argv += ["--height", str(h)]
+        elif (L := _num(o.get("longest"), float, 0.001, 1000)) is not None:
+            argv += ["--longest", str(L)]
+        if (t := _num(o.get("game_triangles"), int, 200, 200000)) is not None:
+            argv += ["--game-triangles", str(t)]
+        return kind, f"Import du modèle {src.name}", f"workspace/{model_import.FOLDER}/{model_id}", argv
     if kind == "publish":
-        object_id = need_id()
-        argv = cli + ["publish", object_id] + flag("replace", "--replace")
+        if body.get("path"):
+            rel, folder = model_path(model_import.FOLDER, "generatif", "kampot-generatif")
+            ref, target = rel, rel
+        else:
+            ref = target = need_id()
+        argv = cli + ["publish", ref] + flag("replace", "--replace")
         if o.get("category"):
             argv += ["--category", importer.slugify(str(o["category"]))]
         if o.get("name"):
             argv += ["--name", str(o["name"])[:120]]
-        return kind, f"Publication de {object_id}", object_id, argv
+        return kind, f"Publication de {Path(target).name}", target, argv
+    if kind in ("locate", "send"):
+        if body.get("path"):
+            ref, _ = model_path(model_import.FOLDER, "generatif", "kampot-generatif")
+        else:
+            ref = need_id()
+        argv = cli + [kind, ref]
+        if kind == "send":
+            argv += flag("no_landmark", "--no-landmark")
+            return kind, f"Envoi de {Path(ref).name} à l'éditeur de circuits", ref, argv
+        argv += flag("osm", "--osm") + flag("place", "--place") + flag("keep_name", "--keep-name")
+        pick = str(o.get("pick") or "")
+        if pick:
+            if not re.fullmatch(r"gps|manual|(node|way|relation)/\d{1,15}", pick):
+                raise ValueError("choix de position inconnu")
+            argv += ["--pick", pick]
+        if o.get("lat") not in (None, "") or o.get("lon") not in (None, ""):
+            lat, lon = _num(o.get("lat"), float, -90, 90), _num(o.get("lon"), float, -180, 180)
+            if lat is None or lon is None:
+                raise ValueError("latitude et longitude, toutes les deux")
+            argv += ["--at", f"{lat},{lon}"]
+        if o.get("heading") == "route":
+            argv += ["--heading", "route"]
+        elif (h := _num(o.get("heading"), float, 0, 360)) is not None:
+            argv += ["--heading", str(h)]
+        return kind, f"Position de {Path(ref).name}", ref, argv
     if kind == "doctor":
         return kind, "Diagnostic", None, cli + ["doctor"]
+    if kind == "recipe":
+        # Un objet de photogrammétrie (id) ou un modèle généré (path, relatif au disque de données).
+        if body.get("path"):
+            rel = str(body["path"])
+            folder = (cfg["paths"]["data_root"] / rel).resolve()
+            if ".." in Path(rel).parts or not _under(folder, [cfg["paths"]["workspace"]]) \
+                    or not (folder / "export" / "model_high.glb").is_file():
+                raise ValueError(f"modèle introuvable : {rel!r}")
+            ref, target, label = str(folder), rel, folder.name
+        else:
+            ref = target = label = need_id()
+        argv = cli + ["recipe", ref] + flag("refresh_game", "--refresh-game")
+        if (h := _num(o.get("height"), float, 0.01, 60)) is not None:
+            argv += ["--height", str(h)]
+        if (t := _num(o.get("turn"), float, -360, 360)) is not None:
+            argv += ["--turn", str(t)]
+        if o.get("name"):
+            argv += ["--name", str(o["name"])[:60]]
+        return kind, f"Recette 3D Buggy de {label}", target, argv
     if kind == "generate":
         if not Path(PY_GEN).is_file():
             raise ValueError("l'environnement génératif .venv-gen manque")
@@ -512,7 +902,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/state":
                 job = self.app.jobs.current
                 return self._json({"machine": machine(cfg), "job": self.app.jobs.public(job),
-                                   "history": [self.app.jobs.public(j) for j in self.app.jobs.history[:8]]})
+                                   "history": [self.app.jobs.public(j) for j in self.app.jobs.history[:30]]})
             if path == "/api/objects":
                 return self._json([object_summary(cfg, i) for i in object_ids(cfg)])
             if path.startswith("/api/objects/"):
@@ -522,6 +912,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(object_detail(cfg, object_id))
             if path == "/api/generated":
                 return self._json(generated_models(cfg))
+            if path == "/api/imported":
+                return self._json(imported_models(cfg))
             if path == "/api/library":
                 return self._json(library(cfg))
             if path == "/api/browse":
@@ -534,6 +926,19 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error(404, "introuvable")
                 src = cfg["paths"]["input"] / object_id / "original" / name
                 return self._send(200, thumbnail(cfg, src, int((q.get("side") or ["360"])[0])), "image/jpeg")
+            if path == "/thumb/video":
+                try:
+                    src = self._video_path(q.get("path", [""])[0])
+                    t = float(q["at"][0])
+                    side = min(1280, max(120, int((q.get("side") or ["960"])[0])))
+                    return self._send(200, video_preview(cfg, src, t, side), "image/jpeg")
+                except (ValueError, KeyError, OSError, subprocess.SubprocessError):
+                    return self._error(404, "image introuvable")
+            if path == "/api/video":
+                try:
+                    return self._json(video_info(self._video_path(q.get("path", [""])[0])))
+                except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                    return self._error(400, str(exc))
             if path == "/thumb/file":
                 src = Path(q["path"][0])
                 if not src.is_file() or not _under(src, _browse_roots(cfg)) \
@@ -583,7 +988,35 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"job": self.app.jobs.public(job)})
         if url.path == "/api/jobs/stop":
             return self._json({"stopped": self.app.jobs.stop()})
+        if url.path == "/api/frame":
+            try:
+                return self._json(grab_frame(cfg, self._video_path(str(body.get("path") or "")),
+                                             float(body.get("t")), bool(body.get("undistort", True))))
+            except (ValueError, TypeError, OSError, subprocess.SubprocessError, RuntimeError) as exc:
+                return self._error(400, str(exc))
+        if url.path in ("/api/situate", "/api/measure-situated"):
+            try:
+                return self._json((situate if url.path == "/api/situate" else measure_situated)(cfg, body))
+            except (ValueError, TypeError, OSError, subprocess.SubprocessError) as exc:
+                return self._error(400, str(exc))
+        if url.path == "/api/measures":
+            try:
+                return self._json(save_measures(cfg, body))
+            except ValueError as exc:
+                return self._error(400, str(exc))
+        if url.path in ("/api/blender", "/api/mount"):
+            try:
+                return self._json(open_in_blender(cfg, body) if url.path == "/api/blender" else mount_data_disk(cfg))
+            except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                return self._error(400, str(exc))
         return self._error(404, "introuvable")
+
+    def _video_path(self, raw: str) -> Path:
+        src = Path(raw)
+        if not src.is_file() or not _under(src, _browse_roots(self.app.cfg)) \
+                or src.suffix.lower().lstrip(".") not in importer.VIDEO_EXTENSIONS | {"lrv"}:
+            raise ValueError("vidéo introuvable ou hors des dossiers permis")
+        return src
 
     def _browse(self, cfg: dict, raw: str) -> dict:
         roots = _browse_roots(cfg)
@@ -604,7 +1037,8 @@ class Handler(BaseHTTPRequestHandler):
                     entries.append({"name": p.name, "type": "dir"})
                 else:
                     ext = p.suffix.lower().lstrip(".")
-                    kind = "photo" if ext in PHOTO_EXT else "video" if ext in importer.VIDEO_EXTENSIONS else None
+                    kind = "photo" if ext in PHOTO_EXT else "video" if ext in importer.VIDEO_EXTENSIONS \
+                        else "zip" if ext == "zip" else "model" if ext in MODEL_EXT else None
                     if kind:
                         entries.append({"name": p.name, "type": kind, "bytes": p.stat().st_size})
             except OSError:

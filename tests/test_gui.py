@@ -95,6 +95,19 @@ def test_requests_become_known_commands_only(data):
     assert "--align-only" in argv and "--refine" not in argv
     _, _, target, argv = server.build_job(cfg, {"kind": "import", "id": "Ma Statue", "sources": [str(data / "sources")]})
     assert target == "ma-statue" and argv[-3:] == [str(data / "sources"), "--id", "ma-statue"]
+    _, _, target, argv = server.build_job(cfg, {"kind": "recipe", "id": "obj1", "options": {"turn": "90"}})
+    assert target == "obj1" and argv[-4:] == ["recipe", "obj1", "--turn", "90.0"]
+    gen = cfg["paths"]["workspace"] / "generatif" / "statue" / "export"
+    gen.mkdir(parents=True)
+    (gen / "model_high.glb").write_bytes(b"glb")
+    _, _, target, argv = server.build_job(cfg, {"kind": "recipe", "path": "workspace/generatif/statue",
+                                                "options": {"height": "4", "refresh_game": True}})
+    assert target == "workspace/generatif/statue" and argv[-5:] == ["recipe", str(gen.parent), "--refresh-game",
+                                                                     "--height", "4.0"]
+    for bad in ({"kind": "recipe", "path": "../../etc"}, {"kind": "recipe", "path": "input/objects/obj1"},
+                {"kind": "recipe", "path": "workspace/generatif/statue", "options": {"height": "100"}}):
+        with pytest.raises(ValueError):
+            server.build_job(cfg, bad)
     for bad in ({"kind": "rm"}, {"kind": "analyze", "id": "../obj1"}, {"kind": "analyze", "id": "absent"},
                 {"kind": "import", "sources": ["/etc"]}, {"kind": "optimize", "id": "obj1", "options": {"height": "-1"}},
                 {"kind": "generate", "photos": [str(data / "sources")]}):
@@ -124,3 +137,118 @@ def test_one_job_at_a_time_and_stop(data):
     done["proc"].wait(timeout=10)
     time.sleep(0.3)
     assert done["status"] == "ok"
+
+
+def test_model_import_publish_and_blender_requests(data, monkeypatch):
+    cfg = server.settings.load()
+    (data / "sources" / "fontaine.blend").write_bytes(b"BLENDER")
+    (data / "sources" / "notes.txt").write_text("x")
+    kind, label, target, argv = server.build_job(cfg, {"kind": "model", "file": str(data / "sources" / "fontaine.blend"),
+                                                       "options": {"real_size": False, "height": "2.5", "replace": True}})
+    assert target == "workspace/importes/fontaine"
+    assert argv[-8:] == ["model", str(data / "sources" / "fontaine.blend"), "--id", "fontaine", "--replace",
+                         "--unknown-scale", "--height", "2.5"]
+    for bad in ({"kind": "model", "file": str(data / "sources" / "notes.txt")}, {"kind": "model", "file": "/etc/passwd"},
+                {"kind": "import", "sources": [str(data / "sources" / "notes.txt")]}):
+        with pytest.raises(ValueError):
+            server.build_job(cfg, bad)
+    imp = cfg["paths"]["workspace"] / "importes" / "fontaine" / "export"
+    imp.mkdir(parents=True)
+    (imp / "model_high.glb").write_bytes(b"glb")
+    _, label, target, argv = server.build_job(cfg, {"kind": "publish", "path": "workspace/importes/fontaine",
+                                                    "options": {"category": "Mobilier Urbain"}})
+    assert target == "workspace/importes/fontaine" and argv[-4:] == ["publish", "workspace/importes/fontaine",
+                                                                      "--category", "mobilier-urbain"]
+    with pytest.raises(ValueError):
+        server.build_job(cfg, {"kind": "publish", "path": "workspace/obj1"})       # pas un modèle importé ou généré
+    # le nom du journal d'un calcul visant un dossier ne crée pas de sous-dossier
+    jobs = server.Jobs(cfg)
+    job = jobs.start("publish", "essai", "workspace/importes/fontaine", [sys.executable, "-c", "pass"])
+    assert Path(job["log"]).parent == cfg["paths"]["logs"] / "gui" and "/" not in Path(job["log"]).name
+    while jobs.current["status"] == "running":
+        time.sleep(0.05)
+    # Blender : un GLB du disque de données seulement, lancé détaché
+    started = []
+    monkeypatch.setattr(server.subprocess, "Popen", lambda argv, **kw: started.append((argv, kw)) or type("P", (), {"pid": 1})())
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/" + name)
+    r = server.open_in_blender(cfg, {"paths": ["workspace/importes/fontaine/export/model_high.glb"]})
+    assert r["opened"] == "model_high.glb" and started[-1][1]["start_new_session"] is True
+    assert started[-1][0][-1] == str(imp / "model_high.glb")
+    for bad in ({"path": "../../etc/passwd"}, {"path": "workspace/outside.glb/../../sources/fontaine.blend"},
+                {"path": "input/objects/obj1/original/b.jpg"}, {"source_of": "workspace/obj1"}):
+        with pytest.raises(ValueError):
+            server.open_in_blender(cfg, bad)
+    meta = {"id": "fontaine", "source": {"file": str(data / "sources" / "fontaine.blend")}}
+    (imp / "metadata.json").write_text(json.dumps(meta))
+    r = server.open_in_blender(cfg, {"source_of": "workspace/importes/fontaine"})
+    assert started[-1][0][1:] == [str(data / "sources" / "fontaine.blend")]        # un .blend s'ouvre tel quel
+    assert server.imported_models(cfg)[0]["source_exists"] is True
+    assert server.mount_data_disk(cfg)["mounted"] is True                           # déjà là : rien à faire
+
+
+def test_locate_and_send_requests(data):
+    cfg = server.settings.load()
+    _, _, target, argv = server.build_job(cfg, {"kind": "locate", "id": "obj1",
+                                                "options": {"osm": True, "pick": "node/6179966386", "heading": "route"}})
+    assert target == "obj1" and argv[-6:] == ["locate", "obj1", "--osm", "--pick", "node/6179966386", "--heading", "route"][-6:]
+    _, _, _, argv = server.build_job(cfg, {"kind": "locate", "id": "obj1", "options": {"lat": "10.5", "lon": "104.25"}})
+    assert argv[-2:] == ["--at", "10.5,104.25"]
+    _, _, _, argv = server.build_job(cfg, {"kind": "send", "id": "obj1", "options": {"no_landmark": True}})
+    assert argv[-3:] == ["send", "obj1", "--no-landmark"]
+    for bad in ({"kind": "locate", "id": "obj1", "options": {"pick": "node/1; rm"}},
+                {"kind": "locate", "id": "obj1", "options": {"lat": "95", "lon": "1"}},
+                {"kind": "locate", "id": "obj1", "options": {"lat": "10"}},
+                {"kind": "send", "path": "workspace/obj1"}):
+        with pytest.raises(ValueError):
+            server.build_job(cfg, bad)
+
+
+def test_measures_are_kept_and_checked(data):
+    cfg = server.settings.load()
+    good = {"how": "photo", "photo": "a.heic", "what": "hauteur", "ref_label": "Honda Wave 110 : hauteur totale 1,032 m",
+            "ref_m": 1.032, "ref_px": 216.0, "obj_px": 720.0, "result_m": 3.44, "at": "2026-12-06T07:00:00",
+            "extra": "ignoré"}
+    assert server.save_measures(cfg, {"id": "obj1", "measures": [good, {"how": "3d", "result_m": 2.5}]}) == {"saved": 2}
+    kept = server.object_detail(cfg, "obj1")["measures"]
+    assert [m["result_m"] for m in kept] == [3.44, 2.5] and "extra" not in kept[0]
+    for bad in ({"id": "../x", "measures": []}, {"id": "nope", "measures": []},
+                {"id": "obj1", "measures": [{"how": "photo"}]},            # sans résultat
+                {"id": "obj1", "measures": [{"how": "rm", "result_m": 1}]},  # façon inconnue
+                {"id": "obj1", "measures": [{"how": "3d", "result_m": float("nan")}]},
+                {"id": "obj1", "measures": [good] * 51}):
+        with pytest.raises(ValueError):
+            server.save_measures(cfg, bad)
+    summary = server.object_summary(cfg, "obj1")
+    assert summary["scale_known"] is False and summary["recipe"] is False and summary["located"] is False
+
+
+def test_job_history_is_kept_with_battery_and_duration(data, monkeypatch):
+    cfg = server.settings.load()
+    monkeypatch.setattr(server.preflight, "power", lambda: {"on_ac": False, "battery_percent": 77})
+    jobs = server.Jobs(cfg)
+    job = jobs.start("analyze", "Analyse essai", "obj1", [sys.executable, "-c", "print('ok')"])
+    for _ in range(100):
+        if job["status"] != "running":
+            break
+        time.sleep(0.05)
+    assert job["status"] == "ok"
+    for _ in range(40):                      # l'enregistrement suit la fin du processus
+        if (cfg["paths"]["logs"] / "gui" / "history.json").is_file():
+            break
+        time.sleep(0.05)
+    again = server.Jobs(cfg)                 # comme après un redémarrage de l'interface
+    kept = again.history[0]
+    assert kept["label"] == "Analyse essai" and kept["battery"] == [77, 77] and kept["seconds"] is not None
+    assert again.counter == job["n"] and "proc" not in kept
+
+
+def test_import_options_for_a_chest_camera(data):
+    cfg = server.settings.load()
+    _, _, _, argv = server.build_job(cfg, {"kind": "import", "id": "tour", "sources": [str(data / "sources")],
+                                           "options": {"crop_bottom": 0.4, "no_undistort": True}})
+    assert argv[argv.index("--crop-bottom") + 1] == "0.4" and "--no-undistort" in argv
+    with pytest.raises(ValueError):
+        server.build_job(cfg, {"kind": "import", "sources": [str(data / "sources")], "options": {"crop_bottom": 0.9}})
+    gl = data / "sources" / "GL010043.LRV"; gx = data / "sources" / "GX010043.MP4"
+    gl.write_bytes(b"x"); gx.write_bytes(b"x")
+    assert server.gopro_full(gl) == gx and server.gopro_proxy(gx) == gl

@@ -1,0 +1,94 @@
+{
+ "v": 1,
+ "case": "monument_hors_incertitude",
+ "note": "Une seule position distincte : incertitude 5 m (le minimum). Monument à 12 m : montré, pas retenu.",
+ "rules": "docs/PROMPT_EDITEUR_CIRCUITS.md, section 2 ; code : processing/geolocation.py, processing/osm_snap.py",
+ "input": {
+  "photos": [
+   {
+    "name": "photo_001.jpg",
+    "lat": 11.0,
+    "lon": 104.5
+   },
+   {
+    "name": "photo_002.jpg",
+    "lat": 11.0,
+    "lon": 104.5
+   },
+   {
+    "name": "photo_003.jpg",
+    "lat": 11.0,
+    "lon": 104.5
+   },
+   {
+    "name": "photo_004.jpg",
+    "lat": 11.0,
+    "lon": 104.5
+   },
+   {
+    "name": "photo_005.jpg",
+    "lat": 11.0,
+    "lon": 104.5
+   },
+   {
+    "name": "photo_006.jpg",
+    "lat": 11.0,
+    "lon": 104.5
+   },
+   {
+    "name": "photo_007.jpg",
+    "lat": 11.0,
+    "lon": 104.5
+   },
+   {
+    "name": "photo_008.jpg",
+    "lat": 11.0,
+    "lon": 104.5
+   }
+  ],
+  "photos_total": 8,
+  "overpass_response": {
+   "version": 0.6,
+   "generator": "cas d'essai Chantrea 3D Factory (inventé)",
+   "elements": [
+    {
+     "type": "node",
+     "id": 300,
+     "lat": 11.0,
+     "lon": 104.5001098,
+     "tags": {
+      "historic": "monument",
+      "name:fr": "Monument d'essai"
+     }
+    }
+   ]
+  }
+ },
+ "expected": {
+  "gps": {
+   "lat": 11.0,
+   "lon": 104.5,
+   "uncertainty_m": 5.0,
+   "spread_m": 0.0,
+   "photos_with_gps": 8,
+   "photos": 8,
+   "distinct_fixes": 1
+  },
+  "query": {
+   "radius_m": 30.0,
+   "radius_in_query": 30,
+   "text": "[out:json][timeout:25];\n(\n  nwr(around:30,11.000000,104.500000)[\"junction\"=\"roundabout\"];\n  nwr(around:30,11.000000,104.500000)[\"junction\"=\"circular\"];\n  nwr(around:30,11.000000,104.500000)[\"highway\"=\"mini_roundabout\"];\n  nwr(around:30,11.000000,104.500000)[\"historic\"=\"monument\"];\n  nwr(around:30,11.000000,104.500000)[\"historic\"=\"memorial\"];\n  nwr(around:30,11.000000,104.500000)[\"memorial\"=\"statue\"];\n  nwr(around:30,11.000000,104.500000)[\"historic\"=\"statue\"];\n  nwr(around:30,11.000000,104.500000)[\"tourism\"=\"artwork\"];\n  nwr(around:30,11.000000,104.500000)[\"amenity\"=\"fountain\"];\n  nwr(around:30,11.000000,104.500000)[\"man_made\"=\"obelisk\"];\n  nwr(around:30,11.000000,104.500000)[\"man_made\"=\"monument\"];\n  nwr(around:30,11.000000,104.500000)[\"amenity\"=\"place_of_worship\"];\n);\nout tags geom;\n"
+  },
+  "candidates": [
+   {
+    "element": "node/300",
+    "what": "monument",
+    "name": "Monument d'essai",
+    "lat": 11.0,
+    "lon": 104.5001098,
+    "distance_m": 12.0
+   }
+  ],
+  "auto": null
+ }
+}

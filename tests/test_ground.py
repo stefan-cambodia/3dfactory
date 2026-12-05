@@ -92,3 +92,18 @@ def test_ply_roundtrip(tmp_path):
     _write_ply(tmp_path / "m.ply", v, f)
     v2, f2 = _read_ply(tmp_path / "m.ply")
     assert np.allclose(v2, v, atol=1e-6) and (f2 == f).all()
+
+
+def test_big_scenery_outside_the_camera_ring_is_dropped():
+    """Premier vrai objet (scooter, 5/12) : un mur du décor, aussi gros que l'objet, était gardé."""
+    v, f, _ = _scene()
+    wall = trimesh.creation.box(extents=(0.3, 3.0, 2.0)).subdivide().subdivide().subdivide()
+    wv = np.asarray(wall.vertices) + [2.6, 0.0, 1.0]           # posé sur le sol, loin de l'objet
+    v = np.vstack([v, wv])
+    f = np.vstack([f, np.asarray(wall.faces) + len(v) - len(wv)])
+    plane = fit_ground_plane(v, np.array([0.0, 0.0, 1.0]), np.array([0.0, 0.0, 0.5]), tolerance=0.01)
+    focus = np.array([0.0, 0.0, 0.5])
+    _, _, info = isolate_object(v, f, plane["normal"], plane["offset"], focus, margin=0.01)
+    assert info["kept_parts"] == 2                              # sans cercle : le mur reste
+    v2, _, info = isolate_object(v, f, plane["normal"], plane["offset"], focus, margin=0.01, ring=2.0)
+    assert info["kept_parts"] == 1 and info["dropped_outside_ring"] == 1 and v2[:, 0].max() <= 0.5 + 1e-9

@@ -55,8 +55,21 @@ def run_sfm(image_dir: Path, work_dir: Path, *, threads: int = 16, max_image_siz
     ex_threads, work_mpx = extraction_threads(image_dir, names, threads=threads, max_image_size=max_image_size,
                                               memory_gb=memory_gb)
 
-    features_done = work_dir / ".features_done"
-    if not features_done.exists():
+    from processing import power_watch
+
+    def stopped(step):
+        log(f"{step} : pas lancée ({power_watch.reason()}) ; la relance reprendra ici")
+        return {"ok": False, "reason": f"arrêt avant l'étape « {step} » : {power_watch.reason()}",
+                "stopped": power_watch.reason(), "failed_step": step, "images": len(names), "registered": 0,
+                "timings": timings}
+
+    # Marqueurs de reprise : un fichier « en cours » posé avant une étape et retiré après. S'il reste, l'étape a
+    # été interrompue (batterie, arrêt) et ses fichiers ne valent rien. `.extraction_done` évite de refaire
+    # l'extraction (la plus longue) quand seul l'appariement a été interrompu.
+    features_done, extraction_done = work_dir / ".features_done", work_dir / ".extraction_done"
+    if not features_done.exists() and not extraction_done.exists():
+        if power_watch.stop_requested():
+            return stopped("extraction")
         if database.exists():
             database.unlink()
         t = time.perf_counter()
@@ -71,7 +84,11 @@ def run_sfm(image_dir: Path, work_dir: Path, *, threads: int = 16, max_image_siz
             extraction_options=extraction, device=pycolmap.Device.cpu)
         timings["extraction_s"] = round(time.perf_counter() - t, 1)
         log(f"extraction des points d'intérêt : {timings['extraction_s']} s")
+        extraction_done.touch()
 
+    if not features_done.exists():
+        if power_watch.stop_requested():
+            return stopped("appariement")
         t = time.perf_counter()
         matching = pycolmap.FeatureMatchingOptions()
         matching.num_threads = threads
@@ -81,7 +98,11 @@ def run_sfm(image_dir: Path, work_dir: Path, *, threads: int = 16, max_image_siz
         log(f"appariement exhaustif : {timings['matching_s']} s")
         features_done.touch()
 
-    if not any(sparse_dir.glob("*/images.bin")):
+    mapping_running = work_dir / ".mapping_running"
+    if mapping_running.exists() or not any(sparse_dir.glob("*/images.bin")):
+        if power_watch.stop_requested():
+            return stopped("reconstruction incrémentale")
+        mapping_running.touch()
         if sparse_dir.exists():
             shutil.rmtree(sparse_dir)
         sparse_dir.mkdir(parents=True)
@@ -91,6 +112,7 @@ def run_sfm(image_dir: Path, work_dir: Path, *, threads: int = 16, max_image_siz
         pycolmap.incremental_mapping(database_path=database, image_path=image_dir, output_path=sparse_dir, options=options)
         timings["mapping_s"] = round(time.perf_counter() - t, 1)
         log(f"reconstruction incrémentale : {timings['mapping_s']} s")
+        mapping_running.unlink()
 
     models = {}
     for sub in sorted(sparse_dir.iterdir()):
@@ -101,13 +123,18 @@ def run_sfm(image_dir: Path, work_dir: Path, *, threads: int = 16, max_image_siz
                 "registered": 0, "timings": timings}
     best_name, best = max(models.items(), key=lambda kv: kv[1].num_reg_images())
 
-    if not (dense_dir / "sparse" / "images.bin").exists():
+    undistort_running = work_dir / ".undistort_running"
+    if undistort_running.exists() or not (dense_dir / "sparse" / "images.bin").exists():
+        if power_watch.stop_requested():
+            return stopped("correction de distorsion")
+        undistort_running.touch()
         if dense_dir.exists():
             shutil.rmtree(dense_dir)
         t = time.perf_counter()
         pycolmap.undistort_images(output_path=dense_dir, input_path=sparse_dir / best_name, image_path=image_dir)
         timings["undistort_s"] = round(time.perf_counter() - t, 1)
         log(f"correction de distorsion : {timings['undistort_s']} s")
+        undistort_running.unlink()
 
     camera = next(iter(best.cameras.values()))
     registered = sorted(img.name for img in best.images.values() if img.has_pose)
@@ -145,11 +172,12 @@ def camera_coverage(sparse_model: Path) -> dict:
     rec = pycolmap.Reconstruction(Path(sparse_model))
     pts = np.array([p.xyz for p in rec.points3D.values()])
     centre = np.median(pts, axis=0)
-    centres, ups = [], []
+    centres, ups, names = [], [], []
     for img in rec.images.values():
         if not img.has_pose:
             continue
         world_from_cam = img.cam_from_world().inverse()
+        names.append(img.name)
         centres.append(world_from_cam.translation)
         ups.append(world_from_cam.rotation.matrix() @ np.array([0.0, -1.0, 0.0]))
     centres = np.array(centres)
@@ -162,12 +190,16 @@ def camera_coverage(sparse_model: Path) -> dict:
     side = np.cross(up, ref)
     az = np.degrees(np.arctan2(flat @ side, flat @ ref)) % 360.0
     elev = np.degrees(np.arctan2(height, np.linalg.norm(flat, axis=1)))
-    order = np.sort(az)
+    idx = np.argsort(az)
+    order = az[idx]
     gaps = np.diff(np.concatenate([order, [order[0] + 360.0]]))
+    g = int(np.argmax(gaps))
     return {
         "cameras": int(len(az)),
         "largest_azimuth_gap_deg": round(float(gaps.max()), 1),
         "median_azimuth_step_deg": round(float(np.median(gaps)), 1),
+        # Les deux photos qui bordent le plus grand trou : c'est entre elles qu'il faut en reprendre.
+        "gap_between": [names[idx[g]], names[idx[(g + 1) % len(idx)]]],
         "up": [round(float(v), 6) for v in up],  # verticale estimée, dans le repère de la reconstruction
         "elevation_min_deg": round(float(elev.min()), 1),
         "elevation_max_deg": round(float(elev.max()), 1),

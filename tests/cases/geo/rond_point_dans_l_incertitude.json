@@ -1,0 +1,219 @@
+{
+ "v": 1,
+ "case": "rond_point_dans_l_incertitude",
+ "note": "Trois positions distinctes, répétées (seules les distinctes comptent). Un rond-point (anneau fermé, son centre) à 6 m : dans l'incertitude, retenu d'office. Un monument plus loin, hors incertitude mais dans le rayon.",
+ "rules": "docs/PROMPT_EDITEUR_CIRCUITS.md, section 2 ; code : processing/geolocation.py, processing/osm_snap.py",
+ "input": {
+  "photos": [
+   {
+    "name": "photo_001.jpg",
+    "lat": 11.0,
+    "lon": 104.4999176
+   },
+   {
+    "name": "photo_002.jpg",
+    "lat": 11.0,
+    "lon": 104.4999176
+   },
+   {
+    "name": "photo_003.jpg",
+    "lat": 11.0,
+    "lon": 104.4999176
+   },
+   {
+    "name": "photo_004.jpg",
+    "lat": 11.0,
+    "lon": 104.4999176
+   },
+   {
+    "name": "photo_005.jpg",
+    "lat": 11.0,
+    "lon": 104.4999176
+   },
+   {
+    "name": "photo_006.jpg",
+    "lat": 11.0,
+    "lon": 104.4999176
+   },
+   {
+    "name": "photo_007.jpg",
+    "lat": 11.0,
+    "lon": 104.4999176
+   },
+   {
+    "name": "photo_008.jpg",
+    "lat": 11.0,
+    "lon": 104.4999176
+   },
+   {
+    "name": "photo_009.jpg",
+    "lat": 11.0,
+    "lon": 104.4999176
+   },
+   {
+    "name": "photo_010.jpg",
+    "lat": 11.0,
+    "lon": 104.4999176
+   },
+   {
+    "name": "photo_011.jpg",
+    "lat": 11.0000359,
+    "lon": 104.5000458
+   },
+   {
+    "name": "photo_012.jpg",
+    "lat": 11.0000359,
+    "lon": 104.5000458
+   },
+   {
+    "name": "photo_013.jpg",
+    "lat": 11.0000359,
+    "lon": 104.5000458
+   },
+   {
+    "name": "photo_014.jpg",
+    "lat": 11.0000359,
+    "lon": 104.5000458
+   },
+   {
+    "name": "photo_015.jpg",
+    "lat": 11.0000359,
+    "lon": 104.5000458
+   },
+   {
+    "name": "photo_016.jpg",
+    "lat": 11.0000359,
+    "lon": 104.5000458
+   },
+   {
+    "name": "photo_017.jpg",
+    "lat": 11.0000359,
+    "lon": 104.5000458
+   },
+   {
+    "name": "photo_018.jpg",
+    "lat": 10.9999641,
+    "lon": 104.5000366
+   },
+   {
+    "name": "photo_019.jpg",
+    "lat": 10.9999641,
+    "lon": 104.5000366
+   },
+   {
+    "name": "photo_020.jpg",
+    "lat": 10.9999641,
+    "lon": 104.5000366
+   },
+   {
+    "name": "photo_021.jpg",
+    "lat": 10.9999641,
+    "lon": 104.5000366
+   },
+   {
+    "name": "photo_022.jpg",
+    "lat": 10.9999641,
+    "lon": 104.5000366
+   }
+  ],
+  "photos_total": 22,
+  "overpass_response": {
+   "version": 0.6,
+   "generator": "cas d'essai Chantrea 3D Factory (inventé)",
+   "elements": [
+    {
+     "type": "way",
+     "id": 100,
+     "tags": {
+      "junction": "roundabout",
+      "name": "Rond-point essai"
+     },
+     "geometry": [
+      {
+       "lat": 11.0,
+       "lon": 104.5001647
+      },
+      {
+       "lat": 11.0000762,
+       "lon": 104.5001326
+      },
+      {
+       "lat": 11.0001078,
+       "lon": 104.5000549
+      },
+      {
+       "lat": 11.0000762,
+       "lon": 104.4999773
+      },
+      {
+       "lat": 11.0,
+       "lon": 104.4999451
+      },
+      {
+       "lat": 10.9999238,
+       "lon": 104.4999773
+      },
+      {
+       "lat": 10.9998922,
+       "lon": 104.5000549
+      },
+      {
+       "lat": 10.9999238,
+       "lon": 104.5001326
+      },
+      {
+       "lat": 11.0,
+       "lon": 104.5001647
+      }
+     ]
+    },
+    {
+     "type": "node",
+     "id": 200,
+     "lat": 11.0002695,
+     "lon": 104.5,
+     "tags": {
+      "historic": "monument",
+      "name:en": "Test monument",
+      "name": "វិមាន"
+     }
+    }
+   ]
+  }
+ },
+ "expected": {
+  "gps": {
+   "lat": 11.0,
+   "lon": 104.5,
+   "uncertainty_m": 9.0,
+   "spread_m": 9.0,
+   "photos_with_gps": 22,
+   "photos": 22,
+   "distinct_fixes": 3
+  },
+  "query": {
+   "radius_m": 34.0,
+   "radius_in_query": 34,
+   "text": "[out:json][timeout:25];\n(\n  nwr(around:34,11.000000,104.500000)[\"junction\"=\"roundabout\"];\n  nwr(around:34,11.000000,104.500000)[\"junction\"=\"circular\"];\n  nwr(around:34,11.000000,104.500000)[\"highway\"=\"mini_roundabout\"];\n  nwr(around:34,11.000000,104.500000)[\"historic\"=\"monument\"];\n  nwr(around:34,11.000000,104.500000)[\"historic\"=\"memorial\"];\n  nwr(around:34,11.000000,104.500000)[\"memorial\"=\"statue\"];\n  nwr(around:34,11.000000,104.500000)[\"historic\"=\"statue\"];\n  nwr(around:34,11.000000,104.500000)[\"tourism\"=\"artwork\"];\n  nwr(around:34,11.000000,104.500000)[\"amenity\"=\"fountain\"];\n  nwr(around:34,11.000000,104.500000)[\"man_made\"=\"obelisk\"];\n  nwr(around:34,11.000000,104.500000)[\"man_made\"=\"monument\"];\n  nwr(around:34,11.000000,104.500000)[\"amenity\"=\"place_of_worship\"];\n);\nout tags geom;\n"
+  },
+  "candidates": [
+   {
+    "element": "way/100",
+    "what": "rond-point (centre)",
+    "name": "Rond-point essai",
+    "lat": 11.0,
+    "lon": 104.5000549,
+    "distance_m": 6.0
+   },
+   {
+    "element": "node/200",
+    "what": "monument",
+    "name": "Test monument",
+    "lat": 11.0002695,
+    "lon": 104.5,
+    "distance_m": 30.0
+   }
+  ],
+  "auto": "way/100"
+ }
+}

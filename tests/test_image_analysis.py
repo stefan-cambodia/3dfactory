@@ -221,3 +221,19 @@ def test_prepare_reads_heic_and_separates_same_stems(tmp_path):
             assert im.format == "JPEG" and im.size == (640, 480)
     entry, h = quality.analyze_photo(a)
     assert entry["readable"] and h is not None
+
+
+def test_gopro_lens_undistortion_follows_the_polynomial():
+    """θ = 1,4 r (r : distance au centre / demi-diagonale) : un point vu à l'angle θ vient de r = θ / 1,4."""
+    import math
+    from processing.image_analysis.lens import Undistorter
+    w, h = 800, 600
+    und = Undistorter({"coefficients": [0, 1.4]}, w, h)
+    norm = math.hypot(w, h) / 2
+    assert abs(und.focal - norm / 1.4) < 1e-6
+    # pixel de sortie à 300 px à droite du centre
+    x, y = int(w / 2 + 300 - 0.5), int(h / 2 - 0.5)
+    theta = math.atan((x - w / 2 + 0.5) / und.focal)
+    expected = w / 2 - 0.5 + theta / 1.4 * norm
+    assert abs(und.map_x[y, x] - expected) < 0.05 and abs(und.map_y[y, x] - (h / 2 - 0.5)) < 1
+    assert abs(und.map_x[h // 2, w // 2] - (w // 2)) < 1                     # le centre ne bouge pas

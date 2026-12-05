@@ -1,0 +1,78 @@
+{
+ "v": 1,
+ "case": "rien_autour",
+ "note": "Aucun élément ; les éléments sans étiquette retenue sont ignorés. Photos sans GPS comptées dans le total.",
+ "rules": "docs/PROMPT_EDITEUR_CIRCUITS.md, section 2 ; code : processing/geolocation.py, processing/osm_snap.py",
+ "input": {
+  "photos": [
+   {
+    "name": "photo_001.jpg",
+    "lat": 11.0,
+    "lon": 104.5
+   },
+   {
+    "name": "photo_002.jpg",
+    "lat": 11.0,
+    "lon": 104.5
+   },
+   {
+    "name": "photo_003.jpg",
+    "lat": 11.0,
+    "lon": 104.5
+   },
+   {
+    "name": "photo_004.jpg",
+    "lat": 11.0000359,
+    "lon": 104.5000275
+   },
+   {
+    "name": "photo_005.jpg",
+    "lat": 11.0000359,
+    "lon": 104.5000275
+   }
+  ],
+  "photos_total": 9,
+  "overpass_response": {
+   "version": 0.6,
+   "generator": "cas d'essai Chantrea 3D Factory (inventé)",
+   "elements": [
+    {
+     "type": "node",
+     "id": 600,
+     "lat": 11.000018,
+     "lon": 104.5000183,
+     "tags": {
+      "amenity": "bench"
+     }
+    },
+    {
+     "type": "node",
+     "id": 601,
+     "lat": 11.000009,
+     "lon": 104.4999725,
+     "tags": {
+      "shop": "bakery"
+     }
+    }
+   ]
+  }
+ },
+ "expected": {
+  "gps": {
+   "lat": 11.000018,
+   "lon": 104.500014,
+   "uncertainty_m": 5.0,
+   "spread_m": 2.5,
+   "photos_with_gps": 5,
+   "photos": 9,
+   "distinct_fixes": 2
+  },
+  "query": {
+   "radius_m": 30.0,
+   "radius_in_query": 30,
+   "text": "[out:json][timeout:25];\n(\n  nwr(around:30,11.000018,104.500014)[\"junction\"=\"roundabout\"];\n  nwr(around:30,11.000018,104.500014)[\"junction\"=\"circular\"];\n  nwr(around:30,11.000018,104.500014)[\"highway\"=\"mini_roundabout\"];\n  nwr(around:30,11.000018,104.500014)[\"historic\"=\"monument\"];\n  nwr(around:30,11.000018,104.500014)[\"historic\"=\"memorial\"];\n  nwr(around:30,11.000018,104.500014)[\"memorial\"=\"statue\"];\n  nwr(around:30,11.000018,104.500014)[\"historic\"=\"statue\"];\n  nwr(around:30,11.000018,104.500014)[\"tourism\"=\"artwork\"];\n  nwr(around:30,11.000018,104.500014)[\"amenity\"=\"fountain\"];\n  nwr(around:30,11.000018,104.500014)[\"man_made\"=\"obelisk\"];\n  nwr(around:30,11.000018,104.500014)[\"man_made\"=\"monument\"];\n  nwr(around:30,11.000018,104.500014)[\"amenity\"=\"place_of_worship\"];\n);\nout tags geom;\n"
+  },
+  "candidates": [],
+  "auto": null
+ }
+}

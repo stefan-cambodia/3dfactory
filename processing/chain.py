@@ -72,7 +72,7 @@ def reconstruct(images: Path, work: Path, report: dict, save, *, threads: int = 
     stages["sfm"] = sfm
     save()
     if not sfm["ok"]:
-        log(f"ÉCHEC de l'alignement : {sfm['reason']}")
+        log(f"{'ARRÊT' if sfm.get('stopped') else 'ÉCHEC'} de l'alignement : {sfm['reason']}")
         return False
     log(f"alignement : {sfm['registered']}/{sfm['images']} images, {sfm['points3d']} points, "
         f"erreur {sfm['mean_reprojection_error_px']} px, {sfm['seconds']} s")
@@ -104,6 +104,9 @@ def reconstruct(images: Path, work: Path, report: dict, save, *, threads: int = 
     mvs["seconds"] = round(time.perf_counter() - t, 1)
     stages["openmvs"] = mvs
     save()
+    if not mvs["ok"] and mvs.get("stopped"):
+        log(f"ARRÊT d'OpenMVS à l'étape {mvs['failed_step']} : {mvs['stopped']}")
+        return False
     if not mvs["ok"]:
         log(f"ÉCHEC d'OpenMVS à l'étape {mvs['failed_step']} - journal : {mvs['log']}")
         if mvs["steps"]:

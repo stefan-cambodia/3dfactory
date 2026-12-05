@@ -1,0 +1,81 @@
+{
+ "v": 1,
+ "case": "egalite_de_distance",
+ "note": "Deux éléments à la même distance (8 m, est et nord) : la statue passe avant la fontaine (rang dans la liste des étiquettes), le premier est retenu.",
+ "rules": "docs/PROMPT_EDITEUR_CIRCUITS.md, section 2 ; code : processing/geolocation.py, processing/osm_snap.py",
+ "input": {
+  "photos": [
+   {
+    "name": "photo_001.jpg",
+    "lat": 11.0,
+    "lon": 104.4999085
+   },
+   {
+    "name": "photo_002.jpg",
+    "lat": 11.0,
+    "lon": 104.5000915
+   }
+  ],
+  "photos_total": 2,
+  "overpass_response": {
+   "version": 0.6,
+   "generator": "cas d'essai Chantrea 3D Factory (inventé)",
+   "elements": [
+    {
+     "type": "node",
+     "id": 401,
+     "lat": 11.0000719,
+     "lon": 104.5,
+     "tags": {
+      "amenity": "fountain"
+     }
+    },
+    {
+     "type": "node",
+     "id": 400,
+     "lat": 11.0,
+     "lon": 104.5000732,
+     "tags": {
+      "historic": "statue",
+      "name": "Statue essai"
+     }
+    }
+   ]
+  }
+ },
+ "expected": {
+  "gps": {
+   "lat": 11.0,
+   "lon": 104.5,
+   "uncertainty_m": 9.9,
+   "spread_m": 9.9,
+   "photos_with_gps": 2,
+   "photos": 2,
+   "distinct_fixes": 2
+  },
+  "query": {
+   "radius_m": 34.9,
+   "radius_in_query": 35,
+   "text": "[out:json][timeout:25];\n(\n  nwr(around:35,11.000000,104.500000)[\"junction\"=\"roundabout\"];\n  nwr(around:35,11.000000,104.500000)[\"junction\"=\"circular\"];\n  nwr(around:35,11.000000,104.500000)[\"highway\"=\"mini_roundabout\"];\n  nwr(around:35,11.000000,104.500000)[\"historic\"=\"monument\"];\n  nwr(around:35,11.000000,104.500000)[\"historic\"=\"memorial\"];\n  nwr(around:35,11.000000,104.500000)[\"memorial\"=\"statue\"];\n  nwr(around:35,11.000000,104.500000)[\"historic\"=\"statue\"];\n  nwr(around:35,11.000000,104.500000)[\"tourism\"=\"artwork\"];\n  nwr(around:35,11.000000,104.500000)[\"amenity\"=\"fountain\"];\n  nwr(around:35,11.000000,104.500000)[\"man_made\"=\"obelisk\"];\n  nwr(around:35,11.000000,104.500000)[\"man_made\"=\"monument\"];\n  nwr(around:35,11.000000,104.500000)[\"amenity\"=\"place_of_worship\"];\n);\nout tags geom;\n"
+  },
+  "candidates": [
+   {
+    "element": "node/400",
+    "what": "statue",
+    "name": "Statue essai",
+    "lat": 11.0,
+    "lon": 104.5000732,
+    "distance_m": 8.0
+   },
+   {
+    "element": "node/401",
+    "what": "fontaine",
+    "name": null,
+    "lat": 11.0000719,
+    "lon": 104.5,
+    "distance_m": 8.0
+   }
+  ],
+  "auto": "node/400"
+ }
+}

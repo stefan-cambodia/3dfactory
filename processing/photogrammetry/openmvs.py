@@ -8,12 +8,18 @@ from __future__ import annotations
 
 import json
 import os
+import itertools
 import subprocess
 import time
 from pathlib import Path
 
+from processing import power_watch
+
 IMAGE = "chantrea-openmvs:2.4.0"
 PEAK_MARK = "CHANTREA_PEAK_BYTES="
+
+
+_counter = itertools.count()
 
 
 def image_available(image: str = IMAGE) -> bool:
@@ -31,17 +37,28 @@ def run_tool(tool: str, args: list[str], scene_dir: Path, *, memory_gb: float = 
     inner = " ".join([tool] + [_quote(a) for a in args])
     # Le pic de mémoire est lu dans le cgroup du conteneur, une fois l'outil terminé.
     script = f'{inner}; code=$?; echo "{PEAK_MARK}$(cat /sys/fs/cgroup/memory.peak 2>/dev/null || echo 0)"; exit $code'
+    # Un nom, pour pouvoir arrêter le conteneur : tuer le seul client `docker run` le laisserait tourner.
+    name = f"chantrea-mvs-{os.getpid()}-{next(_counter)}"
     cmd = [
-        "docker", "run", "--rm", "--network", "none",
+        "docker", "run", "--rm", "--name", name, "--network", "none",
         "--user", f"{os.getuid()}:{os.getgid()}",
         "--memory", f"{memory_gb}g", "--cpus", str(cpus),
         "-v", f"{scene_dir}:/work", "-w", "/work",
         image, "sh", "-c", script,
     ]
+    def kill():
+        subprocess.run(["docker", "kill", name], capture_output=True)
+
     t = time.perf_counter()
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    watch = power_watch.current()
+    if watch is None:
+        stdout, stderr, killed = *proc.communicate(), False
+    else:
+        with watch.killer(kill):
+            stdout, stderr, killed = power_watch.wait_or_kill(proc, kill)
     duration = time.perf_counter() - t
-    output = proc.stdout + proc.stderr
+    output = stdout + stderr
     peak = 0
     for line in output.splitlines():
         if line.startswith(PEAK_MARK):
@@ -54,6 +71,7 @@ def run_tool(tool: str, args: list[str], scene_dir: Path, *, memory_gb: float = 
         with open(log_path, "a", encoding="utf-8") as f:
             f.write(f"\n===== {tool} {' '.join(args)} =====\n{output}\n")
     return {"tool": tool, "returncode": proc.returncode, "seconds": round(duration, 1),
+            "killed": power_watch.reason() if killed else None,
             "peak_memory_gib": round(peak / 2**30, 2), "tail": "\n".join(output.splitlines()[-12:])}
 
 
@@ -66,6 +84,9 @@ def reconstruct(dense_dir: Path, *, threads: int = 16, memory_gb: float = 10, re
                 seam_leveling: bool = False, crop_to_roi: bool = False, roi_border_pct: float = 0,
                 mesh_filter=None, log=print) -> dict:
     """Du modèle COLMAP corrigé (`dense_dir`) au maillage texturé.
+
+    Sous surveillance de la batterie (processing/power_watch) : aucune étape ne commence une fois l'arrêt
+    demandé (`stopped` dans le résultat), et une étape arrêtée en cours voit son résultat partiel effacé.
 
     Étapes : InterfaceCOLMAP, DensifyPointCloud, ReconstructMesh, filtre du maillage (facultatif, par
     exemple le détourage du sol), RefineMesh (facultatif), TextureMesh.
@@ -92,14 +113,27 @@ def reconstruct(dense_dir: Path, *, threads: int = 16, memory_gb: float = 10, re
     results: list[dict] = []
     out = {"steps": results, "log": str(log_path)}
 
+    def stopped(step_id):
+        out.update(ok=False, failed_step=step_id, stopped=power_watch.reason())
+        log(f"{step_id} : pas lancée ({power_watch.reason()}) ; la relance reprendra ici")
+        return False
+
     def run(step_id, tool, args, product):
         if (mvs / product).exists():
             log(f"{step_id} : déjà fait")
             results.append({"step": step_id, "skipped": True})
             return True
+        if power_watch.stop_requested():
+            return stopped(step_id)
         r = run_tool(tool, args + common, dense_dir, memory_gb=memory_gb, cpus=threads, log_path=log_path)
         r["step"] = step_id
         results.append(r)
+        if r.get("killed"):
+            # Résultat peut-être écrit à moitié : il ne doit pas passer pour fini à la relance.
+            (mvs / product).unlink(missing_ok=True)
+            out.update(ok=False, failed_step=step_id, stopped=r["killed"])
+            log(f"{step_id} : arrêtée en cours ({r['killed']}) au bout de {r['seconds']} s ; elle sera refaite")
+            return False
         log(f"{step_id} : {r['seconds']} s, pic mémoire {r['peak_memory_gib']} Gio, code {r['returncode']}")
         if r["returncode"] != 0 or not (mvs / product).exists():
             out.update(ok=False, failed_step=step_id)
@@ -117,6 +151,9 @@ def reconstruct(dense_dir: Path, *, threads: int = 16, memory_gb: float = 10, re
     mesh_file = "scene_mesh.ply"
     if mesh_filter is not None:
         filtered, info_file = mvs / "scene_mesh_object.ply", mvs / "scene_mesh_object.json"
+        if not (filtered.exists() and info_file.exists()) and power_watch.stop_requested():
+            stopped("mesh_filter")
+            return out
         if filtered.exists() and info_file.exists():
             log("filtre du maillage : déjà fait")
             out["mesh_filter"] = json.loads(info_file.read_text(encoding="utf-8"))

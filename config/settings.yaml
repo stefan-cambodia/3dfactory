@@ -20,11 +20,16 @@ paths:
 resources:
   max_threads: 16               # sur 22 : laisse de la marge au bureau
   memory_limit_gb: 10           # plafond d'un traitement lourd (16 Go partagés avec le GPU)
-  min_available_ram_gb: 6       # vérifié avant de lancer un traitement lourd
+  min_available_ram_gb: 5       # vérifié avant de lancer un traitement lourd
   min_free_data_disk_gb: 20     # sur le disque de travail, vérifié avant chaque étape
   min_free_system_disk_gb: 5    # sur le disque interne
   ac_power: warn                # warn | require | ignore : prévenir si sur batterie
   min_battery_percent: 20       # en dessous, sans secteur : pas de traitement lourd sur le disque de données (exFAT, sans journal)
+  # Pendant une reconstruction, sans secteur (processing/power_watch.py) : sous stop_battery_percent, l'étape en
+  # cours finit et la suivante ne commence pas ; sous kill_battery_percent, l'outil en cours est arrêté et son
+  # résultat partiel effacé. UPower agit à 2 %, et sans mise en veille prolongée possible la machine s'éteindrait.
+  stop_battery_percent: 15
+  kill_battery_percent: 8
   one_heavy_job_at_a_time: true
 
 images:
@@ -44,8 +49,23 @@ godot:
     - id: 3d_buggy
       path: ~/videcode/android/buggyboy
       note: génère la bibliothèque d'objets de l'éditeur de circuits (tools/object_library.gd)
-      adapter: à écrire
+      # Le jeu ne charge aucun GLB : un modèle y entre en recette de pièces simples (exporters/buggy.py,
+      # commande `chantrea-3d recipe`), par le script de l'éditeur de circuits, appelé sur place.
+      adapter: recette (exporters/buggy.py)
+      recipe_tool: ~/videcode/www/stefan-cambodia.github.io/tools/circuit-editor/recipes/from_mesh.py
     - id: cambodia_rally
       path: ~/videcode/android/cambo-rally
       note: la pose d'objets n'y est pas encore câblée de bout en bout
       adapter: à écrire
+
+# Position des objets sur la Terre (chantrea-3d locate) : recalage sur OpenStreetMap, à la demande seulement.
+osm:
+  overpass_url: https://overpass-api.de/api/interpreter
+
+# Éditeur de circuits (3D Buggy) : boîte de dépôt où `chantrea-3d send` dépose recette et position d'un objet
+# (exporters/circuit_editor.py). Sur le disque externe, hors de tout dépôt git ; un envoi échoue si le disque est absent.
+circuit_editor:
+  inbox: /run/media/stefan/KODAK/editeur-circuits-depot   # proposé le 5/12 : disque externe, hors git, dossier réservé aux paquets
+
+# Crédit des modèles faits ici : fiches de la bibliothèque, recettes (champ `by`), envois à l'éditeur de circuits.
+credit: Chantrea Systems

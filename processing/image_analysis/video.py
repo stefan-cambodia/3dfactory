@@ -134,8 +134,13 @@ def choose_frames(scores: list[dict], count: int, min_change: float = MIN_CHANGE
 
 
 def extract_frames(path: Path, info: dict, chosen: list[dict], out_dir: Path, *, sample_fps: float = 6.0,
-                   quality: int = 95) -> list[dict]:
-    """Relit en pleine taille les images choisies et les écrit en JPEG dans `out_dir`. Rend nom, instant, netteté."""
+                   quality: int = 95, undistort=None, crop_bottom: float = 0.0) -> list[dict]:
+    """Relit en pleine taille les images choisies et les écrit en JPEG dans `out_dir`. Rend nom, instant, netteté.
+
+    `undistort` : redresseur d'objectif (lens.Undistorter) ou None ; `crop_bottom` : part du bas de l'image retirée
+    (caméra sur la poitrine : guidon, mains, genoux, qui bougent avec la caméra et tromperaient l'alignement).
+    """
+    import numpy as np
     from PIL import Image
 
     out_dir = Path(out_dir)
@@ -149,15 +154,26 @@ def extract_frames(path: Path, info: dict, chosen: list[dict], out_dir: Path, *,
     written = []
     for frame, data in zip(chosen, _read_frames(cmd, w * h * 3)):
         name = f"{stem}_{frame['time_s']:08.3f}s.jpg"
-        Image.frombytes("RGB", (w, h), data).save(out_dir / name, "JPEG", quality=quality, subsampling=0)
+        rgb = np.frombuffer(data, dtype=np.uint8).reshape(h, w, 3)
+        if undistort is not None:
+            rgb = undistort(rgb)
+        if crop_bottom > 0:
+            rgb = rgb[: int(round(h * (1 - crop_bottom)))]
+        Image.fromarray(np.ascontiguousarray(rgb)).save(out_dir / name, "JPEG", quality=quality, subsampling=0)
         written.append({"name": name, "time_s": frame["time_s"], "sharpness": round(frame["sharpness"], 1)})
     if len(written) != len(chosen):
         raise RuntimeError(f"{len(written)} image(s) extraite(s) sur {len(chosen)} attendue(s)")
     return written
 
 
-def frames_from_video(path: Path, out_dir: Path, *, count: int = 80, sample_fps: float = 6.0, log=print) -> dict:
-    """Examine la vidéo, choisit jusqu'à `count` images nettes et les écrit dans `out_dir`. Rend le rapport."""
+def frames_from_video(path: Path, out_dir: Path, *, count: int = 80, sample_fps: float = 6.0, log=print,
+                      undistort: bool = True, crop_bottom: float = 0.0) -> dict:
+    """Examine la vidéo, choisit jusqu'à `count` images nettes et les écrit dans `out_dir`. Rend le rapport.
+
+    Une vidéo GoPro (polynôme d'objectif dans ses métadonnées) est redressée, sauf `undistort=False`.
+    """
+    from processing.image_analysis import lens as lens_mod
+
     path = Path(path)
     info = probe(path)
     log(f"vidéo {path.name} : {info['duration_s']:.1f} s, {info['width']}×{info['height']}, {info['fps']:g} i/s, "
@@ -166,9 +182,58 @@ def frames_from_video(path: Path, out_dir: Path, *, count: int = 80, sample_fps:
     chosen = choose_frames(scores, count)
     if not chosen:
         raise ValueError(f"aucune image lisible dans {path.name}")
-    frames = extract_frames(path, info, chosen, out_dir, sample_fps=sample_fps)
+    lens = lens_mod.gopro_lens(path) if undistort and not info["rotation"] else None
+    und = lens_mod.Undistorter(lens, info["width"], info["height"]) if lens else None
+    if und:
+        log(f"  objectif GoPro redressé (polynôme des métadonnées) : champ horizontal {und.hfov_deg:.0f}°")
+    if crop_bottom:
+        log(f"  bas de l'image retiré : {crop_bottom:.0%} (caméra portée : guidon, mains)")
+    frames = extract_frames(path, info, chosen, out_dir, sample_fps=sample_fps, undistort=und, crop_bottom=crop_bottom)
     static = min(count, len(scores)) - len(chosen)
     log(f"  {len(scores)} images examinées, {len(frames)} retenues"
         + (f" ({static} tranche(s) écartée(s) : caméra immobile)" if static else ""))
     return {"video": path.name, **info, "sample_fps": sample_fps, "examined": len(scores), "requested": count,
-            "static_windows_dropped": static, "frames": frames}
+            "static_windows_dropped": static, "frames": frames,
+            "undistorted": ({**und.describe(), "camera": lens.get("camera")} if und else None),
+            "crop_bottom": crop_bottom or None}
+
+
+def grab_frame(path: Path, time_s: float, out_dir: Path, *, undistort: bool = True, quality: int = 95) -> dict:
+    """Une image de la vidéo à l'instant `time_s`, en pleine définition, redressée si c'est une GoPro.
+
+    Écrit `<vidéo>_<instant>s.jpg` et sa fiche `.json` (vidéo d'origine, instant, redressement) dans `out_dir`.
+    Ni position ni date ne sont copiées dans l'image.
+    """
+    import json
+
+    import numpy as np
+    from PIL import Image
+
+    from processing.image_analysis import lens as lens_mod
+
+    path, out_dir = Path(path), Path(out_dir)
+    info = probe(path)
+    if not 0 <= time_s <= info["duration_s"]:
+        raise ValueError(f"instant hors de la vidéo : {time_s} s (durée {info['duration_s']:.1f} s)")
+    w, h = info["width"], info["height"]
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-ss", f"{time_s:.3f}", "-i", str(path), "-frames:v", "1"]
+    if info["hdr"]:
+        cmd += ["-vf", HDR_TO_SDR.rstrip(",")]
+    cmd += ["-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    data = next(_read_frames(cmd, w * h * 3), None)
+    if data is None:
+        raise RuntimeError(f"aucune image à {time_s} s dans {path.name}")
+    rgb = np.frombuffer(data, dtype=np.uint8).reshape(h, w, 3)
+    lens = lens_mod.gopro_lens(path) if undistort and not info["rotation"] else None
+    corrected = None
+    if lens:
+        und = lens_mod.Undistorter(lens, w, h)
+        rgb, corrected = und(rgb), {**und.describe(), "lens": lens}
+    out_dir.mkdir(parents=True, exist_ok=True)
+    name = f"{path.stem}_{time_s:08.2f}s.jpg"
+    Image.fromarray(rgb).save(out_dir / name, "JPEG", quality=quality, subsampling=0)
+    sheet = {"v": 1, "video": str(path), "time_s": round(time_s, 3), "size": [w, h], "codec": info["codec"],
+             "undistorted": corrected, "note": None if corrected or not undistort else
+             "pas de polynôme d'objectif dans la vidéo (pas une GoPro, ou image tournée) : image telle quelle"}
+    (out_dir / (name[:-4] + ".json")).write_text(json.dumps(sheet, indent=1, ensure_ascii=False), encoding="utf-8")
+    return {"path": str(out_dir / name), **sheet}

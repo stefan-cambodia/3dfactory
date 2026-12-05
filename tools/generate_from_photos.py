@@ -67,6 +67,11 @@ def _metadata(d: Path, *, engine: str, license_: str, commit, photos, azimuths, 
             "collision": stats.get("collision"),
             "created": time.strftime("%Y-%m-%d %H:%M:%S")}
     meta.update(extra or {})
+    from exporters import buggy
+    old = d / "metadata.json"
+    kept = buggy.carry_over(json.loads(old.read_text(encoding="utf-8")) if old.is_file() else None, d / "export")
+    if kept:
+        meta["adapters"] = {buggy.TARGET: kept}
     (d / "metadata.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
 
 

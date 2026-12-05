@@ -151,3 +151,24 @@ def test_hdr_video_is_detected_and_converted(tmp_path):
     assert len(report["frames"]) == 2
     with Image.open(tmp_path / "out" / report["frames"][0]["name"]) as im:
         assert im.size == (320, 240) and np.asarray(im).std() > 20          # une vraie image, pas un aplat
+
+
+def test_crop_bottom_and_lens_correction_on_extracted_frames(tmp_path):
+    from processing.image_analysis import lens as lens_mod
+    path = make_video(tmp_path, "poitrine.mp4", panning_frames(12, blurred=lambda i: False))
+    info = video.probe(path)
+    chosen = video.choose_frames(video.score_frames(path, info, sample_fps=FPS), 3)
+    und = lens_mod.Undistorter({"coefficients": [0, 1.4]}, 640, 480)
+    frames = video.extract_frames(path, info, chosen, tmp_path / "out", sample_fps=FPS, undistort=und, crop_bottom=0.4)
+    with Image.open(tmp_path / "out" / frames[0]["name"]) as im:
+        assert im.size == (640, 288)                                  # 40 % du bas retirés
+
+
+def test_grab_frame_without_gopro_lens_is_kept_as_is(tmp_path):
+    path = make_video(tmp_path, "tel.mp4", panning_frames(12, blurred=lambda i: False))
+    r = video.grab_frame(path, 0.5, tmp_path / "img")
+    assert r["undistorted"] is None and "pas de polynôme" in r["note"]
+    with Image.open(r["path"]) as im:
+        assert im.size == (640, 480)
+    with pytest.raises(ValueError):
+        video.grab_frame(path, 99, tmp_path / "img")

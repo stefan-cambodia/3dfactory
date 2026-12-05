@@ -45,6 +45,7 @@ def camera_focus(sparse_model: Path) -> dict:
     up /= np.linalg.norm(up)
     miss = [float(np.linalg.norm((np.eye(3) - np.outer(d, d)) @ (focus - c))) for c, d in zip(centres, axes)]
     return {"focus": focus, "up": up, "cameras": len(centres),
+            "camera_ring_min": float(horizontal_distance(centres, focus, up).min()),
             "camera_distance_median": float(np.median(np.linalg.norm(centres - focus, axis=1))),
             "axis_miss_median": float(np.median(miss))}
 
@@ -164,9 +165,20 @@ def face_components(n_vertices: int, faces: np.ndarray) -> np.ndarray:
     return labels
 
 
+def horizontal_distance(points: np.ndarray, focus: np.ndarray, up: np.ndarray) -> np.ndarray:
+    """Distance à l'axe vertical qui passe par `focus`."""
+    d = np.asarray(points, float) - focus
+    return np.linalg.norm(d - np.outer(d @ up, up), axis=1)
+
+
 def isolate_object(vertices: np.ndarray, faces: np.ndarray, normal, offset: float, focus: np.ndarray,
-                   *, margin: float, min_part_ratio: float = 0.02):
-    """Coupe sous le plan relevé de `margin`, puis garde le morceau visé et les morceaux assez gros."""
+                   *, margin: float, min_part_ratio: float = 0.02, ring: float | None = None):
+    """Coupe sous le plan relevé de `margin`, puis garde le morceau visé et les morceaux assez gros.
+
+    `ring` : un morceau dont la distance médiane à l'axe vertical du point visé dépasse `ring` est écarté, quelle
+    que soit sa taille. Les photos tournent autour de l'objet : ce qui est au-delà est le décor (arbres, murs,
+    premier vrai objet, un scooter dans une cour, le 2026-12-05 : 550 000 faces de décor gardées sans cette règle).
+    """
     v, f = cut_below_plane(vertices, faces, np.asarray(normal, float), offset + margin)
     if len(f) == 0:
         return v, f, {"parts": 0, "kept_parts": 0}
@@ -175,13 +187,23 @@ def isolate_object(vertices: np.ndarray, faces: np.ndarray, normal, offset: floa
     nearest_vertex = int(np.argmin(np.linalg.norm(v - focus, axis=1)))
     main = labels[np.nonzero((f == nearest_vertex).any(axis=1))[0][0]]
     keep_labels = np.nonzero(sizes >= max(1, min_part_ratio * sizes[main]))[0]
+    dropped_outside = 0
+    if ring is not None:
+        hd = horizontal_distance(v, focus, np.asarray(normal, float))
+        inside = []
+        for label in keep_labels:
+            idx = np.unique(f[labels == label])
+            if np.median(hd[idx]) <= ring:
+                inside.append(label)
+        dropped_outside = len(keep_labels) - len(inside)
+        keep_labels = np.asarray(inside, dtype=np.int64)
     keep_labels = np.union1d(keep_labels, [main])
     f2 = f[np.isin(labels, keep_labels)]
     used = np.unique(f2)
     remap = np.full(len(v), -1, dtype=np.int64)
     remap[used] = np.arange(len(used))
     return v[used], remap[f2], {"parts": int(len(sizes)), "kept_parts": int(len(keep_labels)),
-                                "main_part_faces": int(sizes[main])}
+                                "main_part_faces": int(sizes[main]), "dropped_outside_ring": dropped_outside}
 
 
 def median_edge(vertices: np.ndarray, faces: np.ndarray, sample: int = 100000) -> float:
@@ -214,7 +236,7 @@ def _write_ply(path: Path, vertices: np.ndarray, faces: np.ndarray) -> None:
 
 
 def remove_ground(mesh_in: Path, mesh_out: Path, sparse_model: Path, *, margin_edges: float = 3.0,
-                  tolerance_edges: float = 2.0, max_tilt_deg: float = 25.0) -> dict:
+                  tolerance_edges: float = 2.0, max_tilt_deg: float = 25.0, ring_ratio: float = 0.75) -> dict:
     """Détoure `mesh_in` et écrit `mesh_out`. Renvoie le plan, le point visé et les chiffres."""
     v, f = _read_ply(Path(mesh_in))
     cam = camera_focus(Path(sparse_model))
@@ -223,17 +245,19 @@ def remove_ground(mesh_in: Path, mesh_out: Path, sparse_model: Path, *, margin_e
     report = {"input_faces": int(len(f)), "median_edge": round(edge, 6),
               "focus": [round(float(x), 6) for x in cam["focus"]],
               "camera_up": [round(float(x), 6) for x in cam["up"]],
-              "axis_miss_median": round(cam["axis_miss_median"], 6), "plane": {}}
+              "axis_miss_median": round(cam["axis_miss_median"], 6), "plane": {},
+              "ring": round(ring_ratio * cam["camera_ring_min"], 6)}
+    ring = ring_ratio * cam["camera_ring_min"]
     if plane["found"]:
         margin = max(margin_edges * edge, 3.0 * plane["inlier_rms"])
-        v2, f2, parts = isolate_object(v, f, plane["normal"], plane["offset"], cam["focus"], margin=margin)
+        v2, f2, parts = isolate_object(v, f, plane["normal"], plane["offset"], cam["focus"], margin=margin, ring=ring)
         report["plane"] = {"found": True, "normal": [round(float(x), 6) for x in plane["normal"]],
                            "offset": round(plane["offset"], 6), "inlier_fraction": plane["inlier_fraction"],
                            "inlier_rms": round(plane["inlier_rms"], 6), "margin": round(margin, 6),
                            "tilt_from_camera_up_deg": round(plane["tilt_from_camera_up_deg"], 3)}
     else:
         # Pas de sol net : on ne coupe rien, on garde seulement le morceau visé.
-        v2, f2, parts = isolate_object(v, f, -cam["up"], -np.inf, cam["focus"], margin=0.0)
+        v2, f2, parts = isolate_object(v, f, -cam["up"], -np.inf, cam["focus"], margin=0.0, ring=ring)
         report["plane"] = {"found": False, "inlier_fraction": plane["inlier_fraction"]}
     report.update(parts)
     report["output_faces"] = int(len(f2))

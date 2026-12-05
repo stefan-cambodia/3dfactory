@@ -4,6 +4,465 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-05, soir — Mesure sur photo sans erreur de perspective
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : ma fiche d'essai `workspace/rdpoint/photos_situees/` ; aucune mesure enregistrée sur le rond-point.**
+
+Demande : « ok continue ». Point 10 de la feuille de route, choisi parce qu'il sert dès les photos de demain matin.
+
+**Le défaut corrigé** : la mesure « par rapport de longueurs » suppose le scooter à la même distance de l'appareil que le monument. À 8 m, un scooter garé 1 m devant paraît 14 % trop grand.
+
+**La méthode** (`processing/photogrammetry/photo_in_model.py`, commande `situate`) :
+1. La photo est préparée comme celles de l'objet. Ses points SIFT sont extraits par COLMAP dans une base temporaire ; la base de l'objet n'est que lue.
+2. Ils sont appariés aux points des photos du modèle qui ont un point 3D (test de Lowe 0,8). La position de l'appareil en sort par `pycolmap.estimate_and_refine_absolute_pose`, avec la caméra de la reconstruction, tournée si la photo est en portrait.
+3. Dans le repère du modèle fini (`output_from_reconstruction` de la finition : sol en z = 0), le pied cliqué est l'intersection de son rayon avec le sol ; le sommet, le point de la verticale du pied le plus proche de son rayon. L'échelle est (taille réelle) / (taille dans le modèle), et la hauteur du monument s'en déduit, **sans le cliquer**.
+
+**Vérifié sur le rond-point**, en situant deux de ses photos sans qu'elles s'aident d'elles-mêmes :
+
+| Photo | Points cohérents | Écart de position | Écart d'angle | Hauteur retrouvée | Longueur au sol |
+|---|---|---|---|---|---|
+| 07:16:01 | 670 sur 1 836 | 0,02 mm pour 3,9 m (0,00 %) | 0,002° | −0,01 % | −0,01 % |
+| 07:17:18 | 2 310 sur 3 669 | 1,1 mm pour 4,3 m (0,02 %) | 0,009° | −0,01 % | +0,03 % |
+
+Environ 16 s par photo, HEIC d'origine compris. Dans l'interface (Chrome, Playwright) : « Situer la photo dans le modèle » dans l'outil de mesure, puis un clic sur le pied et un sur le sommet. On retrouve la valeur attendue, sans erreur de page. Tests : géométrie sur une caméra fabriquée (scooter devant, à côté, derrière ; matrice avec rotation et échelle ; caméra en portrait) : **100 réussis, 1 sauté**.
+
+**Pas encore essayé** : sur de vraies photos du scooter. La précision réelle dépendra des clics (le point où la roue touche le sol) et de la planéité de la chaussée. Un scooter noir est déjà garé contre le socle sur les photos du 5 décembre, mais ce n'est pas celui du catalogue : sa hauteur est inconnue.
+
+---
+
+## 2026-12-05, fin d'après-midi — Vidéos GoPro : image redressée, import d'un tour filmé
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : mes dossiers et images d'essai sur KODAK (`cache/_essai_video_rdpoint`, deux images de `input/images-video`).**
+
+Demande : « vois ce que tu pourrais faire avec les vidéos, il y en a plein sur le disque KODAK, filmées en scooter avec la caméra sur ma poitrine ». Puis « ok » à la proposition : d'abord tirer une image d'une vidéo, puis accepter les vidéos GoPro.
+
+**Constat, en lecture seule :**
+- `KODAK/Videos` et `cambosdia` : environ 12 h de 4K, toutes d'une GoPro **LIT HERO**, objectif « Wide ». **Pas de GPS** : le flux GPMF n'a que le gyroscope et l'accéléromètre.
+- Le projet cambodia/phlov traite déjà ces balades : images, trajet d'après les photos de téléphone, arrêts, masque du guidon. Je n'y ai rien écrit.
+- **Essai** sur la balade de Kampot du 29/11 (`~/kampvid/GX010078.MP4`), qui passe deux fois au rond-point au globe selon la trajectoire de phlov. Images tirées dans un dossier d'essai, puis effacées.
+  - Au premier passage, le monument n'apparaît pas : la trajectoire ne repose que sur 9 positions.
+  - Au second, présent seulement en copie 640 × 480, il est petit, loin et vu d'un seul côté.
+  - Le guidon et les mains masquent la moitié basse de l'image.
+  - **Conclusion : on ne modélise pas un monument croisé en roulant.**
+
+**Construit :**
+
+| Fichier | Ajout |
+|---|---|
+| `processing/image_analysis/lens.py` (nouveau) | Polynôme d'objectif GoPro lu par exiftool (`PolynomialCoefficients` r0…r10, `LensProjection` GPRO). θ = Σ cᵢ rⁱ, avec r normalisé par la demi-diagonale ; vérifié à l'œil sur des images 4:3 (Kampot) et 16:9 (temple, septembre) : route, façade, troncs et barrière redeviennent droits. Image redressée de même taille, focale = demi-diagonale / c₁ (le centre garde son échelle), environ 98 à 103° de champ horizontal. |
+| `processing/image_analysis/video.py` | `grab_frame` : une image pleine définition à un instant donné, redressée si GoPro, avec sa fiche `.json`. L'import vidéo redresse les GoPro (`--no-undistort` pour s'en passer) et peut couper le bas de l'image (`--crop-bottom`, caméra sur la poitrine). |
+| `tools/chantrea_3d.py` | Commande `frame <vidéo> --at <s> [--raw] [--out]`. Les images vont dans `input/images-video/` du disque de données. Environ 11 s pour une image 4K. |
+| `gui/server.py`, `gui/index.html` | Bouton et dialogue **« Image d'une vidéo… »** : choix de la vidéo, curseur et pas de ±0,2, 1 et 10 s, aperçu par la copie basse définition de la GoPro (`GL…LRV`), image pleine définition tirée de `GX…MP4`, puis « Générer un modèle depuis cette image… », qui ouvre « Générer » avec l'image choisie. Case « caméra sur la poitrine » dans « Nouvel objet ». |
+| Tests | Redressement (valeurs calculées à la main), coupe du bas, image d'une vidéo sans GoPro, options de l'import, couple LRV et MP4 : **93 réussis, 1 sauté**. Dialogue essayé dans Chrome par Playwright, sans erreur. |
+
+**Pas encore essayé** : un vrai tour filmé à la GoPro (ou au téléphone) jusqu'au modèle.
+
+**Retour de l'éditeur de circuits** (buggyboy-05) : côté éditeur des étapes 31 et 32 écrit (PR #24 du site, non fusionnée). Il a vérifié les cinq cas partagés et le vrai rond-point (même requête, `node/6179966386`, 9,5 m), sans rien écrire chez nous. L'éditeur ne fait pas de commit. La Factory garde donc ses réponses dans git : à chaque envoi, avant d'écrire, un commit à part « Réponse de l'éditeur : <sorte> (taken|refused) » (`keep_editor_answers`). Test ajouté, toujours 93 réussis.
+
+---
+
+## 2026-12-05, après-midi — Ergonomie et fonctions de l'interface ; mesure de l'échelle ; feuille de route
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : seulement mes dossiers d'essai sur KODAK et dans le dossier temporaire.**
+
+Demande de l'utilisateur : « demain matin, j'irai faire la photo, trop de monde en journée… continue le reste, travaille l'ergonomie de l'éditeur, ses fonctionnalités, ajoutes-en si utiles aux projets, mets ta feuille de route à jour ».
+
+Ce que les captures montraient :
+- l'accueil ne disait rien de l'état des objets ;
+- la liste n'avait pas de recherche ;
+- la fiche d'un objet empilait cinq cartes sans repère ;
+- la légende de la vue 3D débordait ;
+- **rien ne permettait de mesurer**, alors que l'échelle du rond-point en dépend.
+
+| Fichier | Changement |
+|---|---|
+| `gui/index.html` | **Accueil « Atelier »** : par objet, ce qui reste à faire (échelle inconnue, côté peu photographié, recette, position, publication), lots inutilisables repliés, bibliothèque par ville, derniers calculs avec durée et batterie ; le titre y ramène. **Recherche** dans la liste (nom, identifiant, ville, sans accents). **Règle 📏** dans la vue 3D : deux clics donnent une distance ; avec sa distance réelle, elle propose la hauteur réelle à la finition. **« 📐 Mesurer sur une photo… »** : référence connue (objets mesurés de la bibliothèque, le scooter : 1,032 m de haut, 1,870 m de long, ou une longueur saisie), deux segments à cliquer et à ajuster, plusieurs mesures, moyenne et écart, résultat porté au formulaire de la finition ; photo de l'objet ou du disque. **Côté peu photographié** : bandeau avec l'angle et les deux photos qui le bordent. **« Ajouter des photos… »** sur la fiche. Raccourcis vers les cartes. Note d'échelle sortie de la légende. **Fin de calcul** annoncée : titre de l'onglet et notification du bureau si acceptée. Estimation de durée avant la reconstruction. Guide de prise de vue dans l'aide. Icône d'onglet intégrée. |
+| `gui/server.py` | Résumé d'objet : échelle connue, recette, position, angle manquant, ville. `POST /api/measures` : mesures gardées dans `workspace/<objet>/mesures.json`, contrôlées (50 au plus, nombres finis, façon `photo` ou `3d`). **Historique des calculs gardé** dans `logs/gui/history.json` (60), avec durée et batterie au début et à la fin. |
+| `processing/photogrammetry/colmap_sfm.py` | La couverture nomme les deux photos qui bordent le plus grand trou (`gap_between`). Recalculé, sans autre changement, pour le rond-point (trou de 83° entre 07:16:40 et 07:17:00) et le scooter. |
+| `exporters/circuit_editor.py`, `config/settings.yaml` | Dossier de dépôt **proposé** : `/run/media/stefan/KODAK/editeur-circuits-depot/` (voir plus bas). Un envoi échoue si le disque est absent ; le parent du dossier n'est jamais créé. Remplacement d'un coup vérifié sur l'exFAT de KODAK. |
+| `docs/GUIDE_PRISE_DE_VUE.md` (nouveau) | Règles de prise de vue, échelle par le scooter, plan pour le rond-point demain. Les photos avec le scooter ne vont pas dans l'objet, sinon le scooter entre dans le modèle. |
+| `docs/FEUILLE_DE_ROUTE.md` (nouveau) | Ce qui vient, dans l'ordre, et ce qui attend l'utilisateur. |
+| Tests | Mesures, historique, disque absent. **88 réussis, 1 sauté.** Interface essayée dans Chrome par Playwright : accueil, recherche, règle, mesure sur photo (sans rien enregistrer sur le vrai rond-point), aucune erreur de page. |
+
+**Dossier de dépôt de l'éditeur.** `geomedia/objects/` est abandonné : d'après la session phlov, l'utilisateur veut la boîte « hors git, sur le disque externe ». La session phlov a annulé son commit dans phlov-footage. Je n'y ai jamais rien écrit. Ma proposition, transmise à buggyboy-05 : `/run/media/stefan/KODAK/editeur-circuits-depot/`, un dossier réservé aux paquets, à côté des données de la Factory. **À confirmer par l'utilisateur.** Rien n'y est déposé.
+
+**Suite.** Réponse de l'utilisateur, transmise par buggyboy-05 : « les 2 disk externe et git quand c'est possible et si pas de limitation sur mon compte ».
+- Le dossier sur KODAK est retenu.
+- `exporters/circuit_editor.py` : si la boîte est un dépôt git, chaque envoi fait un commit des trois fichiers du paquet, puis un push s'il existe un dépôt distant. Un échec de git est signalé sans annuler l'envoi, déjà écrit sur le disque.
+- Ni le dépôt ni le dépôt distant ne sont créés. Créer un dépôt **privé** sur le compte GitHub reste la décision de l'utilisateur : jamais dans le dépôt public, car les paquets portent des positions.
+- Test avec un dépôt local puis un dépôt distant d'essai : 89 réussis, 1 sauté.
+- **Accord de l'utilisateur** (« oui »). Créés :
+  - le dossier `/run/media/stefan/KODAK/editeur-circuits-depot/` ;
+  - un dépôt git, branche `main`, `core.fileMode=false` sur exFAT ;
+  - un `README.md` et un `.gitignore` qui écarte les `*.part` ;
+  - le dépôt **privé** `stefan-cambodia/editeur-circuits-depot`, par `gh repo create --private`, avec un premier commit envoyé (`main` suit `origin/main`).
+  
+  Aucun paquet n'est déposé pour l'instant.
+- L'utilisateur lance les étapes 31 et 32 de l'éditeur (« go 31 32 »). À la demande de buggyboy-05 :
+  - `*.crswap` (fichiers temporaires de Chrome) est ajouté au `.gitignore` de la boîte ;
+  - **le paquet d'essai du scooter est déposé** (`send scooter --no-landmark` : révision 1, 161 pièces, sans position), commité (`e806019`) et poussé ;
+  - format noté dans `exporters/circuit_editor.py` : l'éditeur ne réécrit que les lignes `status` et `taken` du premier niveau.
+
+---
+
+## 2026-12-05, 13 h 30 — Boîte de dépôt déplacée dans la médiathèque
+
+Décision de l'utilisateur (« oui ») : la Factory dépose les objets pour l'éditeur de circuits dans `~/videcode/phlov-footage/geomedia/objects/`, comme l'éditeur le proposait.
+- **Changé** : `config/settings.yaml` (`circuit_editor.inbox`), la docstring de `exporters/circuit_editor.py`, `README.md` et `docs/PROMPT_EDITEUR_CIRCUITS.md` (l'accès passe par Chrome, sans relais).
+- **Pas encore fait** : aucun paquet n'est déposé, et le dossier `geomedia/objects/` sera créé au premier envoi.
+- **À savoir** : la médiathèque est un dépôt git privé, où `geomedia/objects/` n'est pas exclu ; les paquets y apparaîtront comme fichiers nouveaux. Je ne touche ni à son `.gitignore` ni à ses fichiers ; c'est à la session de l'éditeur, ou à l'utilisateur, de décider s'ils sont suivis.
+- L'ancien dossier `~/.local/share/editeur-circuits-depot/` n'a jamais reçu de paquet réel : rien à déplacer.
+- Tests : 85 réussis, 1 sauté.
+- Réponse de buggyboy-05 :
+  - la feuille de route le dit, dans l'étape 31, PR n° 22 du site, en attente de fusion ;
+  - pour git, il recommande à l'utilisateur d'exclure `geomedia/objects/` (une ligne dans `geomedia/.gitignore`), parce que c'est une boîte de transit que `send` sait refaire ;
+  - il ne touche pas à phlov-footage, moi non plus.
+
+---
+
+## 2026-12-05, 13 h 00 à 13 h 30 — Réponse de l'éditeur de circuits ; cas d'essai partagés du placement
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+Réponse de buggyboy-05 :
+- les deux ajouts sont devenus les étapes 31 (recevoir les objets) et 32 (recaler sur OSM) de la feuille de route de l'éditeur, dans la PR n° 21 du dépôt du site, non fusionnée ; c'est l'utilisateur qui fusionne et lance les étapes ;
+- le format du paquet v1 lui convient ;
+- pour l'accès à la boîte, il propose `geomedia/objects/` dans la médiathèque plutôt que le relais. L'éditeur y lit et y écrit déjà par Chrome, et l'éditeur publié le pourrait aussi, alors que le relais n'existe que dans la page installée et voudrait un secret. **Décision laissée à l'utilisateur** ; en attendant, la boîte reste `~/.local/share/editeur-circuits-depot/` ;
+- il a demandé des cas d'essai partagés pour que son portage JavaScript tombe au même point que la Factory.
+
+Changements :
+
+| Fichier | Changement |
+|---|---|
+| `processing/osm_snap.py` | Départage écrit : à distance égale (arrondie à 0,1 m), le rang de l'étiquette dans `KINDS`, puis node < way < relation, puis le plus petit identifiant. Avant, l'ordre de la réponse d'Overpass départageait. Formule de distance documentée (plane, équirectangulaire locale). |
+| `tools/make_geo_cases.py`, `tests/cases/geo/*.json` (nouveaux) | 5 cas inventés autour d'un point fictif, sans aucune position de photo réelle, puisque le dépôt est public. Chacun a ses entrées (photos, réponse Overpass) et son résultat attendu (position, incertitude, texte de requête, candidats ordonnés, élément retenu). |
+| `tests/test_geo_cases.py` (nouveau) | La Factory tenue à ces cas. Suite : **85 réussis, 1 sauté**. |
+| `exporters/circuit_editor.py` | Refuse une sorte hors `[a-z0-9_]{1,48}` (règle de l'éditeur). |
+| `docs/PROMPT_EDITEUR_CIRCUITS.md` | Précisions : distance, arrondis, ordre, seuil, cas partagés. |
+
+« scooter » n'est le nom d'aucune sorte connue de l'éditeur : pas de conflit.
+
+---
+
+## 2026-12-05, 12 h 45 à 13 h 00 — Crédit « Chantrea Systems » ; feuille de route envoyée à buggyboy-05
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+Décisions de l'utilisateur :
+- « crédit Chantrea Systems » ;
+- « envoie à buggyboy-05 ce qu'il doit ajouter à sa roadmap » ;
+- « rond-point plus tard, te fournir une photo avec le scooter à côté » : la hauteur du rond-point se mesurera d'après un scooter garé à côté (Honda Wave 110, 1,87 m de long).
+
+**Crédit** :
+- `config/settings.yaml` : `credit: Chantrea Systems` ;
+- dans les recettes, champ `by` (40 caractères au plus, prévu par le format des circuits) et date `updated` ;
+- dans le paquet envoyé à l'éditeur (`credit`, `recipe.by`) ;
+- dans la fiche et le catalogue de la bibliothèque, à la publication.
+
+Les recettes déjà faites recevront le crédit à leur prochaine réécriture ; le paquet l'ajoute de toute façon.
+
+Tests : 79 réussis, 1 sauté, avec une vérification du crédit dans le paquet.
+
+**Message à buggyboy-05** (même machine), délivré dans sa boîte : les deux ajouts de feuille de route de `docs/PROMPT_EDITEUR_CIRCUITS.md`, résumés.
+- Recevoir les paquets de la boîte de dépôt : format v1, prise ou refus avec réponse, accès proposé par le relais `tuiles-osm.py`.
+- Recaler les monuments sur OpenStreetMap avec les mêmes règles que la Factory, nom compris.
+
+Pas encore de réponse.
+
+---
+
+## 2026-12-05, 12 h 15 à 12 h 45 — Nom et ville d'après OpenStreetMap ; bibliothèque rangée par ville ; projet de contributions
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+Demandes de l'utilisateur :
+- « si on connaît le nom de l'objet via OpenStreetMap ou autres, ça doit devenir le nom de l'objet dans notre bibliothèque » ;
+- « elle doit aussi pouvoir les classer par villes » ;
+- « commence à envisager un [système pour] que d'autres personnes [fassent] modéliser les monuments qu'elles veulent en envoyant leurs photos ».
+
+| Fichier | Changement |
+|---|---|
+| `processing/osm_snap.py` | Noms des candidats : français, sinon anglais, sinon le nom local ; toutes les langues gardées, et l'identifiant Wikidata s'il existe. `place()` : pays, province, ville et commune d'après les limites administratives d'OSM (`is_in`, environ 40 s, mise en cache par carré de 100 m). Serveur Overpass de secours quand le premier est surchargé (502 reçu ce midi). |
+| `tools/chantrea_3d.py` | `locate --osm` donne à l'objet le nom de l'élément retenu (l'ancien nom est gardé dans `name_previous`, l'origine dans `name_source` ; `--keep-name` pour refuser) et cherche la ville ; `--place` cherche la ville seule. `export` garde nom, noms et ville. |
+| `exporters/library.py` | Catalogue : `place` (ville, province, pays, commune) et `name_source`. |
+| `gui/server.py`, `gui/index.html` | Liste de la bibliothèque rangée par ville (« Lieu inconnu » en dernier) ; lieu et origine du nom dans la fiche ; ville et bouton « Chercher la ville » dans la carte de position, avec une mise en garde (un véhicule prendrait le nom d'un monument voisin). |
+| `tests/test_geolocation.py` | Lecture des villes (réponse simulée). Suite : 79 réussis, 1 sauté. |
+| `docs/PROJET_CONTRIBUTIONS.md` (nouveau) | Projet à discuter : parcours d'une demande, trois voies d'envoi (lien ou .zip ; par l'éditeur ; formulaire du site avec stockage), droits, crédit, vie privée, capacité, décisions à prendre. |
+
+**Résultats :**
+- Rond-point : nom « Seals with globe & heart » (nom anglais d'OSM, `node/6179966386`), à Kampot, province de Kampot, Cambodge.
+- Scooter : ville seule, d'après le GPS (pas de recalage OSM : c'est un véhicule) ; republié pour que la ville entre au catalogue.
+- Interface redémarrée.
+
+Requêtes sortantes : Overpass (le monument du rond-point, depuis le cache ; zones administratives du rond-point et du scooter), position approchée seulement.
+
+Batterie à 22 % à la fin : plus de calcul lourd.
+
+---
+
+## 2026-12-05, 11 h 00 à 12 h 15 — Position : OpenStreetMap ; envoi direct à l'éditeur de circuits ; consigne pour l'éditeur
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : seulement ma boîte d'essai, dans le dossier temporaire de session.**
+
+Décision de l'utilisateur : « les 2 méthodes par la factory, pour les futurs jeux ou projets, mais prépare aussi le prompt à envoyer à l'éditeur de circuit de 3D Buggy afin qu'ils puissent aussi le faire, et de la factory pouvoir les envoyer direct à l'éditeur de circuit ».
+
+| Fichier | Ajout |
+|---|---|
+| `processing/osm_snap.py` (nouveau) | Requête Overpass autour de la position GPS, rayon = incertitude + 25 m, sur rond-point, monument, mémorial, statue, œuvre, fontaine, obélisque, lieu de culte. Pour un anneau, le centre. Le plus proche est retenu d'office seulement s'il est dans l'incertitude. Réponse gardée dans `cache/osm/` ; nom d'application neutre ; mention ODbL dans la fiche. |
+| `processing/geolocation.py` | `resolve` : position saisie > élément OpenStreetMap choisi > GPS, ou le choix explicite de l'utilisateur. `landmark` : ligne de `landmarks.js`. La fiche garde les sources (`gps`, `osm`, `manual`), le choix (`pick`) et le cap. |
+| `tools/chantrea_3d.py` | `locate <objet> [--osm] [--pick gps\|manual\|node/…] [--at lat,lon] [--heading deg\|route]` et `send <objet> [--no-landmark]`. `export` refait la mesure GPS mais garde le choix fait. |
+| `exporters/circuit_editor.py` (nouveau) | Paquet v1 (recette, monument, position et sa source, mesures du modèle, images) déposé d'un coup dans la boîte de dépôt `~/.local/share/editeur-circuits-depot/`, réglable (`circuit_editor.inbox`). La révision monte à chaque envoi ; l'éditeur répond par `status`. |
+| `exporters/library.py` | L'entrée du catalogue porte la position, pour tout jeu ou projet. |
+| `gui/server.py`, `gui/index.html` | Calculs `locate` et `send`. Carte « Position et éditeur de circuits » sur les objets, les modèles générés et les modèles importés : position et source, lien vers la carte, candidats OpenStreetMap à prendre, retour au GPS, saisie de la position et du cap, « Envoyer à l'éditeur de circuits » (monument fixe ou recette seule), ligne `landmarks.js` en secours. |
+| `config/settings.yaml` | `osm.overpass_url`, `circuit_editor.inbox`. |
+| `docs/PROMPT_EDITEUR_CIRCUITS.md` (nouveau) | Consigne pour la session de l'éditeur de circuits : lire la boîte de dépôt (proposition : par le relais `tuiles-osm.py`), prendre ou refuser un paquet, et recaler les monuments sur OpenStreetMap avec les mêmes règles que la Factory. |
+
+**Essais réels :**
+- **Rond-point** : OpenStreetMap a le monument « Seals with globe & heart » (`node/6179966386`), à 9,5 m de la position GPS (incertitude 16 m), retenu d'office. Précision : de ±16 m à environ ±2 m. Le choix survit à un nouvel export.
+- **Scooter** : envoi vers une boîte d'essai, deux fois. Le paquet, les deux images et la révision 2 sont bons ; boîte d'essai effacée ensuite. Rien n'a été déposé dans la vraie boîte.
+- Interface redémarrée (aucun calcul en cours) ; carte vérifiée par capture.
+- Tests : **78 réussis, 1 sauté** (5 nouveaux ; OpenStreetMap simulé, sans réseau).
+
+Requête sortante : deux requêtes Overpass, la position approchée du rond-point seulement, sous le nom « chantrea-3d-factory/1.0 ».
+
+---
+
+## 2026-12-05, 10 h 30 à 11 h 00 — Seuil de mémoire à 5 Gio ; KODAK réparé ; position des objets par le GPS
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+Décisions de l'utilisateur : « ok 5 G », « efface l'indicateur ». Pour la hauteur du rond-point, « on reviendra plus tard ». Et : « si les photos ont les données de géolocalisation, il faut pouvoir les utiliser afin de placer l'objet correctement dans l'éditeur de circuit ».
+
+**Mémoire** : `config/settings.yaml`, `min_available_ram_gb` passe de 6 à 5.
+
+**KODAK**, batterie à 69 %, aucun processus sur le disque :
+- démonté ;
+- udisks `Filesystem.Repair`, 114 s : `true` ;
+- `Filesystem.Check` : `true` ;
+- remonté. Le noyau ne signale plus « not properly unmounted ».
+
+**GPS, mesure d'abord** (`gps_fit.py`, dans le dossier temporaire). J'ai recalé les positions des caméras de la reconstruction sur le GPS des photos d'origine :
+
+| | scooter | rond-point |
+|---|---|---|
+| photos avec GPS | 69/69 | 22/22 |
+| positions distinctes | 6 | 3 |
+| dispersion | 11 × 9 m | 21 × 20 m |
+| échelle tirée du GPS | 0,38 (vraie : 1) | inutilisable |
+| centre du GPS à l'objet | 0,3 m | 0,9 m |
+
+Le téléphone (Galaxy A56) garde une position ancienne, puis saute de 13 à 29 m. Le GPS ne donne donc ni l'échelle ni le cap, seulement une position, avec l'erreur du GPS.
+
+**Règle changée, à la demande de l'utilisateur** : la position GPS n'était jamais recopiée. Désormais **une seule position par objet**, celle de l'objet, est calculée et écrite dans sa fiche. Aucune position de photo n'est recopiée, les copies de travail restent sans GPS, et la galerie publique n'en montre aucune.
+
+| Fichier | Changement |
+|---|---|
+| `processing/geolocation.py` (nouveau) | lit les positions avec exiftool. Position de l'objet = moyenne des positions **distinctes** (une position répétée ne compte qu'une fois). Incertitude = plus grand écart à cette moyenne, 5 m au moins. Pas de cap. Fournit aussi la ligne de `landmarks.js`. |
+| `tools/chantrea_3d.py` | `export` écrit `location` dans la fiche. |
+| `gui/index.html` | carte « Place dans l'éditeur de circuits » : position, incertitude, lien OpenStreetMap ouvert par l'utilisateur, ligne `landmarks.js` à copier une fois la recette faite. |
+| `tests/test_geolocation.py` (nouveau) | 2 tests. Suite : 73 réussis, 1 sauté. |
+
+Ré-export de `rdpoint` (±16 m, 3 positions) et de `scooter` (±8 m, 6 positions). Le scooter publié n'est pas republié.
+
+Rien n'est écrit dans `landmarks.js` (dépôt du site, autre projet) et aucune requête n'est faite vers l'extérieur. Deux suites possibles, en attente de décision :
+- recaler la position sur OpenStreetMap, par exemple le centre du rond-point ;
+- ajouter la ligne au fichier des monuments.
+
+---
+
+## 2026-12-05, 10 h 05 à 10 h 30 — Galerie des modèles ; l'interface fait toute la chaîne
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : seulement mes propres fichiers d'essai, listés en fin d'entrée.**
+
+### Galerie « Modèles Chantrea » (second artefact)
+
+Demande : « afficher une capture des modèles que l'on crée ».
+
+`tools/build_gallery.py` (nouveau) lit les fiches du disque de données et écrit `previews/galerie/` sur KODAK (index.html et une capture par modèle). Il écarte :
+- les essais (dossiers en `_`) ;
+- tout modèle tiré de la médiathèque privée (statue équestre de geomedia).
+
+La page compte 2 modèles mesurés (rond-point, scooter) et 4 générés (hippocampe, trois statues de Kampot). Vérifiée par capture en largeur bureau, puis publiée en artefact privé.
+
+`publish_files` refuse les fichiers de KODAK : la page est copiée dans le dossier temporaire de session, puis publiée.
+
+### Interface : toute la chaîne sans terminal
+
+Demande : « faire toute la chaîne à partir des photos, exporter vers Blender ou la bibliothèque, ouvrir depuis la bibliothèque ou depuis un fichier Blender, de façon autonome ».
+
+Elle savait déjà importer des photos ou une vidéo, analyser, aligner, reconstruire, finir, exporter, publier les objets de photogrammétrie et faire la recette 3D Buggy. Il manquait :
+
+| Fichier | Ajout |
+|---|---|
+| `blender/scripts/to_obj.py` (nouveau) | Blender sans interface ouvre un .blend (ou importe .glb .gltf .obj .fbx .ply .stl .usd*) et écrit un OBJ : objets visibles seulement, modificateurs appliqués, images de couleur écrites à part. |
+| `processing/model_import.py` (nouveau) | Import d'un modèle déjà fait, en quatre temps : conversion ; textures réécrites en JPEG par Pillow, sans profil ICC (Godot) ; finition commune **sans retrait des petits morceaux** (`--min-island-ratio 0`) ; contrôle Godot. La fiche est au format de la bibliothèque, dans `workspace/importes/<id>/export/`. Les unités du fichier sont lues comme des mètres, sauf `--unknown-scale`, `--height` ou `--longest`. |
+| `tools/chantrea_3d.py` | Nouvelle commande `model <fichier>`. `publish` accepte aussi le dossier d'un modèle importé ou généré : la fiche de bibliothèque d'un modèle généré est refaite, avec un nouveau contrôle Godot. `import` accepte un .zip. |
+| `processing/image_analysis/importer.py` | `extract_zip` : seules les photos sortent, à plat dans un dossier d'attente. Aucun chemin ne sort de ce dossier, les noms en double sont départagés, et la place libre est vérifiée avant. |
+| `exporters/library.py` | `publish(meta=…)` publie une fiche fournie ; `generated_metadata` construit celle d'un modèle généré, marqué non mesuré. |
+| `exporters/buggy.py` | Un modèle importé en mètres a une échelle connue : la recette n'exige pas de hauteur. |
+| `gui/server.py` | Liste `/api/imported`. `POST /api/blender` ouvre Blender avec son interface, détaché du serveur : un GLB du disque de données, ou le fichier d'origine d'un modèle importé. `POST /api/mount` monte KODAK par udisks. Calculs `model` et `publish` par dossier ; le sélecteur montre les .zip et les fichiers 3D. **Bug corrigé** : le nom du journal d'un calcul visant un dossier contenait des « / », et l'écriture du journal aurait échoué. |
+| `gui/index.html` | Bouton « Ouvrir un fichier 3D… » et onglet « Importés ». Cartes « Blender », « Bibliothèque d'objets » et « Recette pour 3D Buggy » sur les objets, les modèles générés et les modèles importés ; « Ouvrir dans Blender » dans la bibliothèque. Pour un modèle importé : « Ouvrir le fichier d'origine » et « Réimporter le fichier d'origine ». La puce « disque non monté » monte le disque. Formulaires des cartes alignés, longs chemins coupés. |
+| `tools/show_in_blender.py` (nouveau, tiré du dossier temporaire) | Ouvre un ou plusieurs modèles côte à côte dans Blender, en vue « matériau ». |
+
+**Essais réels :**
+- Un .blend fait pour l'essai (caisse texturée par une image empaquetée, petite poignée, un objet caché) donne 2 objets, poignée gardée, texture suivie, 1,25 × 0,6 × 1 m. Godot charge les deux GLB, en 11 s.
+- Le GLB du scooter réimporté garde 1,871 m de long, en 102 s.
+- Sur un disque de données d'essai (KODAK, `cache/_essai_interface`), la publication d'un modèle importé et celle de l'hippocampe généré passent, et un .zip de 3 photos s'importe (le .txt est laissé).
+- Par le serveur, « Ouvrir dans Blender » ouvre bien les deux GLB côte à côte.
+- Captures de la fiche « importé ».
+- Tests : **71 réussis, 1 sauté** (7 nouveaux, dont un avec le vrai Blender).
+
+Serveur de l'interface redémarré (aucun calcul en cours) : l'ancienne fenêtre, avec son jeton périmé, est à refermer.
+
+Incident : `kill $(pgrep -f "gui/server.py --port 8799")` a tué mon propre shell, piège déjà noté. Le serveur d'essai est bien arrêté.
+
+**Supprimé (mes essais uniquement)** : `workspace/importes/essai-caisse`, `workspace/importes/essai-scooter-glb`, `cache/_essai_interface`, et dans le dossier temporaire de session `ziptest/`, `data/` et les profils Chrome.
+
+Reste ouvert :
+- l'adaptateur Cambodia Rally (« à écrire » dans la configuration) ;
+- l'échelle du rond-point ;
+- le seuil de mémoire ;
+- l'indicateur de KODAK.
+
+---
+
+## 2026-12-05, 9 h 42 à 10 h 05 — Réveil : KODAK vérifié ; rond-point modélisé (sans échelle)
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+Réveil à 9 h 42, batterie à 100 %. KODAK est resté monté pendant la veille.
+
+**Vérification de KODAK**, sans `sudo` :
+- `udisksctl unmount -b /dev/sda1` ;
+- puis udisks `Filesystem.Check` (en lecture seule) par `gdbus`, 110 s : **`true`, volume cohérent** ;
+- remonté avec `udisksctl mount`. Le catalogue et le scooter sont lisibles.
+
+exFAT affiche encore « not properly unmounted » au montage : une vérification en lecture seule ne remet pas l'indicateur à zéro. Il faudrait `Filesystem.Repair`, qui écrit sur le disque ; non lancé, en attente de ta décision.
+
+**Rond-point `rdpoint`** :
+- Reconstruction avec `--force` (5,9 Gio disponibles pour un seuil de 6), sous la nouvelle surveillance de la batterie : 890 s en tout.
+- Alignement **22/22** en 186 s (erreur 0,9 px), nuage dense 610 s, maillage 44 s, texture 35 s. 3,1 Gio au plus.
+- Un secteur de **83°** n'est vu par aucune photo.
+- Le retrait du sol garde 1 morceau (453 000 faces) ; la règle du cercle des caméras n'a rien eu à écarter.
+- Texture : 4,0 % de zones noires.
+- Finition et export **sans échelle** : 2,65 × 2,37 × 2,26 unités. Godot accepte les deux GLB (452 834 et 4 999 triangles).
+- Aperçu : panneau en cœur lisible, globe, un dauphin, socle rouge. Second dauphin peu net (secteur non photographié), dessus du socle bruité (photos prises au ras de la chaussée), un morceau de moto garée à droite.
+- Ouvert dans Blender sur l'écran.
+
+Pendant ce calcul, odoo-fb faisait tourner une génération Docker et sa suite de tests : 4,3 Gio disponibles, échange en zram presque plein (0,35 Gio libre), charge moyenne de 21. Aucun arrêt du noyau pour manque de mémoire.
+
+Incident de ma part : `pkill -f "journalctl -k -f -n 0"` a tué mon propre shell (code 144). C'est le piège déjà noté ; seule la finition, lancée dans la même commande, n'est pas partie. Relancée ensuite.
+
+---
+
+## 2026-12-05, 7 h 50 à 8 h 05 — Scooter : premier vrai objet modélisé ; le décor hors du cercle des caméras est écarté
+
+**Installations : aucune. `sudo` : non utilisé.** Suppressions : les sorties du retrait du sol et de la texture du scooter (`sfm/dense/mvs/scene_mesh_object.*`, `scene_texture*`), produites par la chaîne, pour les refaire.
+
+Reconstruction du scooter terminée en 56 min (nuage dense 35 min, maillage 3,5 min, texture 3 min ; 4,3 Gio au plus), batterie 78 → 35 %.
+
+**Défaut trouvé sur ce premier objet réel.** La première finition donnait 7,3 × 5,3 m au sol. Le retrait du sol avait gardé deux morceaux : le scooter (672 000 faces, à moins de 1,7 unité du point visé) et le décor (550 000 faces, de 2,7 à 52 unités), gardé parce qu'il dépassait 2 % de la taille du morceau principal. Les caméras tournaient à 2,8 à 4,5 unités. Correction dans `processing/segmentation/ground.py` : un morceau dont la distance médiane à l'axe vertical du point visé dépasse 75 % de celle de la caméra la plus proche est écarté (`ring`, noté dans le rapport, avec `dropped_outside_ring`). Test ajouté (`test_big_scenery_outside_the_camera_ring_is_dropped`). Retrait du sol et texture refaits en 2 min 14 s : 1 morceau gardé, 1,5 % de texture noire.
+
+| | |
+|---|---|
+| Échelle | hauteur au-dessus du sol 1,076 m (milieu des hauteurs publiées des Wave 110, 1 071 à 1 081 mm) |
+| Recoupement | **longueur obtenue 1,870 m** (publiée : 1 870 à 1 921 mm) ; largeur 0,73 m (publiée : 0,69 à 0,71) |
+| Boîte englobante | 1,870 × 1,032 × 0,726 m : le bas des pneus (≈ 4,6 cm) est coupé avec le sol |
+| Godot | deux GLB acceptés (671 726 et 5 000 triangles, texture 1024) |
+| Aperçu | scooter reconnaissable : carrosserie, selle, moteur, échappement, roues à rayons, rétroviseurs |
+| Recette 3D Buggy | 161 pièces, coût 1 968, F 0,71 à 1 % et 1,0 à 3 %, 59 s ; le jeu garde les 161 pièces, 5 capsules de collision. Les roues ajourées deviennent des blocs pleins. Face avant le long de X : `--turn` à régler si le jeu doit la tourner vers la route. |
+
+Modèle ouvert dans Blender sur l'écran, à la demande (« show blender »), par un script du dossier temporaire de session.
+
+À 8 h 10, à ta demande (« oui ») : `chantrea-3d publish scooter --category vehicules`. Dans `library/objects/scooter/` : les deux GLB (78 Mo et 1 Mo), l'aperçu, la fiche et la recette 3D Buggy (`buggy/`) ; l'entrée du catalogue `index.json` nomme la recette. La fiche ne contient aucun chemin personnel. La plaque d'immatriculation est lisible dans la texture.
+
+Vers 08 h 18, à ta demande : les trois autres sessions prévenues (odoo-fb, buggyboy-05, security-ed) ; odoo-fb s'est mise au repos (travail commité, sa génération Docker reprend au réveil) ; `sync`, puis `systemctl suspend`, batterie à 25 % environ. Aucun calcul de la Factory en cours. Au réveil : reconstruction de `rdpoint`.
+
+---
+
+## 2026-12-05, 6 h 40 à 7 h 50 — Adaptateur 3D Buggy ; surveillance de la batterie ; scooter et rond-point
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : seulement des fichiers que j'avais créés (essais dans `cache/buggy_check/`).** Recherche web : dimensions publiques de la Honda Wave 110, sans aucun identifiant.
+
+### Adaptateur 3D Buggy (demande : « adaptateur 3d buggy »)
+
+Les deux questions en attente (binaires dans le dépôt du jeu, branche dédiée) ne se posent plus. Le 4 décembre, une autre session a mis en place, à ta demande, une autre voie (feuille de route de l'éditeur, étape 28). Le jeu ne charge aucun GLB. `tools/circuit-editor/recipes/from_mesh.py`, dans le dépôt du site, réécrit un modèle de la Factory en « recette » de 190 pièces au plus. Le jeu construit cette recette lui-même ; tu l'as validée sur la statue du parc (« oui »). L'adaptateur suit donc cette voie, **sans rien modifier au jeu ni à l'éditeur**.
+
+| Fichier | Changement |
+|---|---|
+| `exporters/buggy.py` (nouveau) | `make_recipe` lance `from_mesh.py` là où il est (chemin dans `config/settings.yaml`, `godot.targets[3d_buggy].recipe_tool`) et range `export/buggy/recipe.json` (avec `"v": 1` : le même fichier se colle dans l'atelier et se lit par le jeu), `recipe_report.json` et `recipe.png`. Sa fiche reçoit un bloc `adapters.3d_buggy` : sorte, pièces, coût, score F, révision du script, durée, mémoire. Il faut une hauteur (`--height`) quand le modèle n'a pas d'échelle mesurée. `check_in_game` fait construire la recette par `tools/recipe_check.gd` du jeu, sur une **copie de `main` du jeu** (`git archive`, puis import Godot sans interface) rangée dans `cache/buggy_check/` de KODAK. Le dossier de travail du jeu n'est pas touché, car d'autres sessions y travaillent. `carry_over` : une recette faite avant que le modèle soit refait ne suit pas dans la nouvelle fiche. |
+| `tools/chantrea_3d.py` | commande `recipe <id ou dossier> [--height] [--name] [--kind] [--turn] [--no-game-check] [--refresh-game]` ; l'étape `export` garde une recette encore valable |
+| `tools/generate_from_photos.py` | idem pour la fiche d'un modèle généré |
+| `exporters/library.py` | la publication copie `buggy/` si la fiche la tient pour valable, et l'enlève sinon |
+| `gui/server.py`, `gui/index.html` | carte « Recette pour 3D Buggy » (objets et modèles générés) : mesure, contrôle par le jeu, image, bouton « Copier la recette » ; tâche `recipe` |
+| `tests/test_buggy.py` (nouveau), `tests/test_gui.py` | 9 tests de plus |
+
+Essai sur le rocher de l'essai vidéo (échelle mesurée) : 152 pièces, coût 1 980 sur 3 000, F 0,36 à 1 % et 1,0 à 3 %, 58 s, 1,6 Gio au plus. Le jeu (3D Buggy `3088fa3`) garde les 152 pièces : 1 980 triangles, 16 capsules de collision. Copie du jeu : 250 Mo, plus 221 Mo d'import Godot (38 s). Premier essai du contrôle : 0 recette lue, car `from_mesh.py` n'écrit pas le champ `v` ; d'où le `"v": 1` ajouté.
+
+### Surveillance de la batterie pendant une reconstruction (demande : « oui »)
+
+Constat, d'après la configuration et le journal du système :
+- veille automatique désactivée (KDE) ;
+- UPower agit à 2 % (`CriticalPowerAction=Auto`) ;
+- échange en zram seulement et pas de paramètre `resume` : pas de mise en veille prolongée possible, donc l'action à 2 % serait très probablement un arrêt net.
+
+| Fichier | Changement |
+|---|---|
+| `processing/power_watch.py` (nouveau) | relevé toutes les 30 s, sans effet sur secteur. Sous `stop_battery_percent` (15) : aucune étape ne commence. Sous `kill_battery_percent` (8) : l'outil en cours est arrêté. Si rien d'externe ne tourne (pycolmap), le processus se termine (code 75) après avoir enregistré son rapport. |
+| `processing/photogrammetry/openmvs.py` | conteneurs nommés (`docker kill` possible) ; étape arrêtée : son produit partiel est effacé, pour qu'il ne passe pas pour fini à la relance |
+| `processing/photogrammetry/colmap_sfm.py` | arrêt entre extraction, appariement, reconstruction et correction ; marqueurs `.extraction_done`, `.mapping_running`, `.undistort_running` (une étape coupée est refaite, l'extraction finie n'est pas refaite) |
+| `tools/chantrea_3d.py`, `config/settings.yaml`, GUI | surveillance active pendant `reconstruct` ; message et code 75 ; l'interface dit quand et pourquoi la reconstruction s'est arrêtée |
+| `tests/test_power_watch.py` (nouveau) | 7 tests. Suite complète : 63 réussis, 1 sauté. |
+
+La reconstruction du scooter, lancée avant ce code, n'en profite pas : une surveillance externe applique les mêmes seuils à son conteneur OpenMVS.
+
+**KODAK n'est pas sain.** Cette nuit à 1 h 07, machine éveillée, le disque s'est déconnecté (`usb 4-2: USB disconnect`, `Buffer I/O error on dev sda1 … lost sync page write`). Au montage de ce matin, exFAT a signalé : « Volume was not properly unmounted. Some data may be corrupt. » Cause inconnue (câble ou alimentation USB ?). Aucune vérification n'a encore été faite : il faut démonter le disque, donc attendre la fin des calculs.
+
+### Scooter (Honda Wave 110) et rond-point
+
+- `scooter-1-001.zip` décompressé dans `cache/zip/scooter-1-001/` (164 Mo). Objet `scooter` : 69 HEIC, toutes nettes (flou médian 0,26 px), un tour complet, hauteur de prise basse (élévation −14° à −1°). La plaque d'immatriculation est lisible.
+- Reconstruction lancée avec `--force` : 5,5 Gio disponibles pour un seuil de 6, le reste étant pris par les autres programmes ; la chaîne se plafonne à 4,9 Gio. Alignement : **69/69 photos**, 19 622 points, erreur 1,38 px, 837 s, dont 626 s d'extraction avec 2 fils.
+- Échelle prévue : hauteur hors tout publiée pour les Wave 110, **1 071 à 1 081 mm** selon les versions (1000PS, Ultimatespecs, Bikez), à condition que les rétroviseurs soient reconstruits. Recoupement par la longueur : 1 870 à 1 921 mm.
+- `rdpoint-1-001.zip` décompressé dans `cache/zip/rdpoint-1-001/` (44 Mo). Objet `rdpoint` : 22 photos nettes (flou médian 0,07 px) d'un monument de rond-point (globe tenu par deux dauphins, panneau en cœur, socle rond), un tour complet ; des motos garées contre le socle changent d'une photo à l'autre. Reconstruction en attente de la fin du scooter.
+
+Effets de bord : copies du jeu dans `cache/buggy_check/` de KODAK et dans `workspace/_essai_cli/cache/buggy_check/` (environ 470 Mo chacune) ; planches de photos dans le dossier temporaire de session.
+
+---
+
+## 2026-12-05, 6 h 10 à 6 h 40 — TRELLIS.2 en attention exacte : l'attention rapide mise hors de cause
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+Demande : « reprise ». Chantier en attente depuis la veille : TRELLIS.2 en attention exacte, à lancer batterie chargée. Batterie à 98 %. KODAK n'était plus monté : `udisksctl mount -b /dev/sda1`.
+
+Commande, même vue (synthèse à 135°, `view_006.jpg`), même graine (42) et même résolution (512) que l'essai du 4/12 :
+
+`.venv-gen/bin/python -B -u tools/generate_from_photos.py …/_essai_synthetique_3/images/view_006.jpg --engine trellis --attention exact --out …/workspace/_essai_generatif_trellis_vue135_exact`
+
+`trellis-cli` a bien reçu `--no-fa`, et la ligne « FlashAttention precision » est absente de son journal.
+
+| | Attention rapide (4/12) | Attention exacte (5/12) |
+|---|---|---|
+| Calcul TRELLIS.2 | 722 s | 581 s |
+| Mémoire du processus, au plus haut | 0,9 Gio | 0,89 Gio |
+| Mémoire disponible de la machine | 5,4 → 3,7 Gio | 6,7 → 5,1 Gio |
+| Batterie | ≈ 1 %/min | 98 → 90 % en 10 min (finition comprise) |
+| Godot | deux GLB acceptés | deux GLB acceptés (144 591 et 4 999 triangles, texture 1024) |
+| Inclinaison trouvée au recalage libre | 54° | 53,9° |
+| Posé tel quel : précision médiane, F-score à 5 % | 11,6 cm, 0,49 | 11,3 cm, 0,49 |
+| Orientation libre : précision médiane, F-score à 5 % | 6,7 cm, 0,76 | 6,8 cm, 0,75 |
+| Saturation moyenne de la texture (photo : 73) | 97 | 108 |
+
+Lecture : forme, pente et écarts sont les mêmes à la mesure près, et les couleurs ne se rapprochent pas de la photo. **La pente de 54° et la saturation ne viennent pas de l'attention rapide** : elles tiennent au modèle et à cette vue de synthèse. Le mode par défaut reste l'attention rapide. Contrairement à la documentation de trellis.cpp (environ 2,7 fois plus lent), le mode exact n'a pas été plus lent ici ; je ne l'explique pas, et une seule mesure de chaque côté ne suffit pas à dire qu'il est plus rapide.
+
+Le redressement des modèles générés reste donc à faire autrement ; sur de vraies photos, les modèles sont sortis debout (journal du 4/12 au soir).
+
+Sorties sur KODAK : `workspace/_essai_generatif_trellis_vue135_exact/` (68 Mo, dont `truth_report.json` et `raw/run_stdout.log`).
+
+Effets de bord : journal du calcul dans le dossier temporaire de session, recopié dans le dossier de sortie.
+
+---
+
 ## 2026-12-04, 22 h 30 à 23 h 15 — Version jeu cuite : nouveau dépliage et texture neuve
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**

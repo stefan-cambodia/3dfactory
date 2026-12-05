@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chantrea 3D Factory</title>
+<link rel="icon" href="data:,">
 <style>
 :root {
   --paper: #f1f4f5; --surface: #ffffff; --sunk: #e9eef0; --ink: #16212b; --muted: #55636f; --line: #d2d9de;
@@ -70,6 +71,22 @@ aside { border-right: 1px solid var(--line); background: var(--surface); display
 .tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 .tabs .count { font-size: 11px; color: var(--muted); margin-left: 3px; }
 #list { overflow: auto; flex: 1; padding: 6px; }
+.filter { padding: 8px 8px 2px; }
+.filter input { width: 100%; border: 1px solid var(--line); background: var(--surface); border-radius: 6px; padding: 5px 8px; }
+header h1 { cursor: pointer; }
+.dash { max-width: 1100px; display: grid; gap: 18px; }
+.dash h2 { font-size: 20px; }
+.dash h3 { font-size: 15px; margin-bottom: 8px; }
+.todo { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.todo li { display: grid; grid-template-columns: 48px minmax(140px, 220px) 1fr auto; gap: 12px; align-items: center;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 6px 10px; }
+.todo li img, .todo li .noimg { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; background: var(--sunk); }
+.todo .what { display: flex; gap: 6px; flex-wrap: wrap; }
+.todo .pill { font-size: 12px; }
+.hist { list-style: none; margin: 0; padding: 0; font-size: 13px; }
+.hist li { display: flex; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+.hist .st { width: 1.4em; text-align: center; }
+.cities { display: flex; gap: 8px; flex-wrap: wrap; }
 .item { display: grid; grid-template-columns: 52px 1fr; gap: 10px; align-items: center; padding: 7px;
   border-radius: var(--radius); cursor: pointer; border: 1px solid transparent; width: 100%; text-align: left;
   background: none; }
@@ -120,8 +137,8 @@ aside { border-right: 1px solid var(--line); background: var(--surface); display
 .step .head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
 .step .head b { font-size: 14px; }
 .step .info { font-size: 13px; color: var(--muted); margin-top: 2px; }
-.step form { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 13px; }
-.step form label { display: inline-flex; gap: 5px; align-items: center; }
+.step form, .card form { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; margin-top: 8px; font-size: 13px; }
+.step form label, .card form label { display: inline-flex; gap: 5px; align-items: center; }
 
 /* visionneuse */
 .viewer { position: relative; aspect-ratio: 4 / 3; background: radial-gradient(circle at 50% 40%, var(--surface), var(--sunk));
@@ -130,13 +147,18 @@ aside { border-right: 1px solid var(--line); background: var(--surface); display
 .viewer .overlay { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; }
 .viewer .overlay button { padding: 3px 9px; font-size: 12.5px; background: color-mix(in srgb, var(--surface) 85%, transparent); }
 .viewer .overlay button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-.viewer .dims { position: absolute; right: 10px; bottom: 8px; font: 12px var(--mono); color: var(--muted);
+.viewer .overlay button.tool { margin-left: 8px; }
+.viewer .ruler { position: absolute; left: 10px; right: 10px; bottom: 34px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+  padding: 6px 10px; border-radius: 6px; font-size: 13px; background: color-mix(in srgb, var(--surface) 92%, transparent); border: 1px solid var(--line); }
+.viewer .ruler input { width: 6em; }
+.unit-note { margin: 6px 0 0; font-size: 13px; }
+.viewer .dims { position: absolute; right: 10px; bottom: 8px; max-width: calc(100% - 20px); font: 12px var(--mono); color: var(--muted);
   background: color-mix(in srgb, var(--surface) 80%, transparent); padding: 2px 6px; border-radius: 4px; }
 .viewer .msg { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); padding: 20px;
   text-align: center; }
 dl.kv { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; font-size: 13px; }
 dl.kv dt { color: var(--muted); }
-dl.kv dd { margin: 0; }
+dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 
 /* photos */
 .photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
@@ -155,6 +177,8 @@ dl.kv dd { margin: 0; }
 .msgs li { padding: 4px 0 4px 10px; border-left: 3px solid var(--line); margin-bottom: 4px; }
 .msgs li.avertissement { border-color: var(--warn); } .msgs li.bloquant { border-color: var(--crit); }
 .inputs { display: flex; gap: 8px; flex-wrap: wrap; }
+.recipe-pic { width: 100%; border-radius: 6px; border: 1px solid var(--line); margin-top: 10px; display: block; }
+.recipe-note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
 .inputs img { width: 160px; height: 160px; object-fit: contain; border-radius: 6px; border: 1px solid var(--line);
   background: repeating-conic-gradient(var(--sunk) 0 25%, var(--surface) 0 50%) 0 0 / 16px 16px; }
 
@@ -199,6 +223,52 @@ dialog .df .grow { flex: 1; font-size: 13px; color: var(--muted); }
 .browser li img { width: 34px; height: 26px; object-fit: cover; border-radius: 3px; background: var(--sunk); }
 .chosen { font-size: 13px; margin: 8px 0 0; }
 .lightbox { width: auto; max-width: 94vw; }
+dialog.wide { width: min(1400px, 96vw); }
+.frame { display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: start; }
+.fr-stage { background: var(--sunk); border-radius: 6px; min-height: 240px; display: grid; place-items: center; }
+.fr-stage img { display: block; max-width: 100%; max-height: 52vh; }
+.fr-time { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.fr-time input[type=range] { flex: 1 1 200px; }
+.fr-time button { padding: 3px 8px; font-size: 12.5px; }
+.fr-out { margin-top: 10px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.fr-out img { width: 220px; border-radius: 6px; }
+.card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.card-head h3 { margin: 0; }
+.banner.gap { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.banner.gap > div:first-child { flex: 1 1 260px; }
+.banner.gap .pair { display: flex; gap: 6px; }
+.banner.gap .ph { width: 110px; padding: 0; position: relative; border: 0; background: none; }
+.banner.gap .ph img { width: 110px; height: 74px; object-fit: cover; border-radius: 4px; display: block; }
+.banner.gap .ph .tag { position: absolute; left: 4px; bottom: 4px; font: 11px var(--mono); background: rgba(0,0,0,.6); color: #fff; padding: 0 4px; border-radius: 3px; }
+.right-col { display: flex; flex-direction: column; gap: 0; }
+nav.jump { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 10px; background: var(--paper); }
+nav.jump button { padding: 3px 10px; font-size: 12.5px; border-radius: 999px; }
+form.flash { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; transition: outline-color .3s; }
+.measures { color: var(--muted); }
+.measure { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.m-stage { position: relative; background: var(--sunk); border-radius: 6px; min-height: 300px; display: grid; place-items: center; }
+.m-stage img { display: block; max-width: 100%; max-height: 68vh; user-select: none; -webkit-user-drag: none; }
+.m-stage canvas { position: absolute; cursor: crosshair; touch-action: none; }
+.m-empty { color: var(--muted); }
+.m-side { display: flex; flex-direction: column; gap: 10px; font-size: 13px; }
+.m-side label { display: flex; flex-direction: column; gap: 3px; }
+.m-3d { border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; }
+.m-3d p { margin: 0; }
+.m-3d.on { border-color: var(--accent, #0a8f9a); }
+.m-side fieldset { border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; display: flex; gap: 14px; }
+.m-side fieldset label { flex-direction: row; align-items: center; gap: 5px; }
+.sw { display: inline-block; width: 18px; height: 4px; border-radius: 2px; }
+.sw.ref { background: #0a8f9a; } .sw.obj { background: #e8590c; }
+.m-result { font-size: 15px; margin: 0; }
+.m-list { margin: 0; padding-left: 18px; }
+.m-list li button { margin-left: 6px; padding: 0 6px; }
+.m-mean { margin: 0; font-weight: 600; }
+.browser.small { max-height: 260px; overflow: auto; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+#list h4.group { margin: 12px 8px 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.tabs button { padding: 10px 2px; font-size: 13px; }
+button.chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; }
+button.chip:hover { filter: brightness(0.95); }
 .lightbox img { display: block; max-width: 92vw; max-height: 80vh; }
 .lightbox .cap { padding: 8px 12px; font-size: 13px; display: flex; gap: 12px; align-items: center; }
 </style>
@@ -209,7 +279,9 @@ dialog .df .grow { flex: 1; font-size: 13px; color: var(--muted); }
   <div class="chips" id="chips" aria-live="polite"></div>
   <div class="actions">
     <button class="primary" id="btn-new">Nouvel objet…</button>
+    <button id="btn-model" title="Un modèle déjà fait : .blend, .glb, .gltf, .obj, .fbx, .ply, .stl, .usd">Ouvrir un fichier 3D…</button>
     <button id="btn-gen">Générer depuis 1–2 photos…</button>
+    <button id="btn-frame" title="Tirer une image en pleine définition d'une vidéo (GoPro : objectif redressé), pour générer un modèle ou mesurer">Image d'une vidéo…</button>
   </div>
 </header>
 
@@ -218,8 +290,10 @@ dialog .df .grow { flex: 1; font-size: 13px; color: var(--muted); }
     <div class="tabs" role="tablist">
       <button role="tab" data-tab="objects" aria-selected="true">Objets<span class="count" id="c-objects"></span></button>
       <button role="tab" data-tab="generated" aria-selected="false">Générés<span class="count" id="c-generated"></span></button>
+      <button role="tab" data-tab="imported" aria-selected="false">Importés<span class="count" id="c-imported"></span></button>
       <button role="tab" data-tab="library" aria-selected="false">Bibliothèque<span class="count" id="c-library"></span></button>
     </div>
+    <div class="filter"><input type="search" id="filter" placeholder="Chercher : nom, ville, catégorie…" aria-label="Chercher dans la liste"></div>
     <div id="list"></div>
   </aside>
   <section id="detail"></section>
@@ -240,7 +314,7 @@ dialog .df .grow { flex: 1; font-size: 13px; color: var(--muted); }
   <form class="dlg" method="dialog">
     <div class="dh">
       <h2>Nouvel objet : importer des photos ou une vidéo</h2>
-      <p class="muted" style="margin:0">20 à 40 photos <b>d'un seul objet</b> mat, en un tour complet, chaque photo à 10–20° de la précédente, sans zoomer ; ou une vidéo de 30 à 60 s en tournant lentement autour. Les originaux ne sont pas modifiés.</p>
+      <p class="muted" style="margin:0">20 à 40 photos <b>d'un seul objet</b> mat, en un tour complet, chaque photo à 10–20° de la précédente, sans zoomer ; ou une vidéo de 30 à 60 s en tournant lentement autour ; ou une archive .zip de ces photos. Les originaux ne sont pas modifiés.</p>
     </div>
     <div class="db">
       <div class="browser" id="br-new"></div>
@@ -248,6 +322,7 @@ dialog .df .grow { flex: 1; font-size: 13px; color: var(--muted); }
       <div class="fields">
         <label>Identifiant <input type="text" id="new-id" placeholder="ex. statue-sirene" size="22"></label>
         <label>Images tirées d'une vidéo <input type="number" id="new-frames" value="80" min="5" max="400"></label>
+        <label title="Caméra portée sur la poitrine en scooter : le guidon et les mains, qui bougent avec la caméra, tromperaient l'alignement"><input type="checkbox" id="new-crop"> vidéo : caméra sur la poitrine (couper le bas)</label>
         <label><input type="checkbox" id="new-analyze" checked> analyser ensuite</label>
       </div>
     </div>
@@ -296,6 +371,105 @@ dialog .df .grow { flex: 1; font-size: 13px; color: var(--muted); }
   </form>
 </dialog>
 
+<!-- Fichier 3D -->
+<dialog id="dlg-model">
+  <form class="dlg" method="dialog">
+    <div class="dh">
+      <h2>Ouvrir un fichier 3D : Blender, glTF, OBJ, FBX…</h2>
+      <p class="muted" style="margin:0">Un modèle déjà fait (dans Blender ou ailleurs) entre dans la chaîne : version jeu allégée, aperçu, contrôle par Godot, puis bibliothèque ou recette 3D Buggy. Seuls les objets visibles sont pris, modificateurs appliqués ; des matériaux, seule la couleur est gardée. Le fichier n'est pas modifié.</p>
+    </div>
+    <div class="db">
+      <div class="browser" id="br-model"></div>
+      <p class="chosen" id="model-chosen"></p>
+      <div class="fields">
+        <label>Identifiant <input type="text" id="model-id" size="20" placeholder="ex. fontaine"></label>
+        <label>Nom lisible <input type="text" id="model-name" size="20"></label>
+        <label><input type="checkbox" id="model-real" checked> unités du fichier = mètres réels</label>
+        <label>ou hauteur réelle <input type="number" id="model-height" step="0.001" min="0.001" placeholder="m"></label>
+      </div>
+    </div>
+    <div class="df">
+      <span class="grow" id="model-hint"></span>
+      <button value="cancel" formnovalidate>Annuler</button>
+      <button class="primary" id="model-go" value="go" disabled>Importer le modèle</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Image d'une vidéo -->
+<dialog id="dlg-frame" class="wide">
+  <form class="dlg" method="dialog">
+    <div class="dh">
+      <h2>Tirer une image d'une vidéo</h2>
+      <p class="muted" style="margin:0">Choisir une vidéo, se placer à l'instant voulu, puis tirer l'image en pleine définition. Celle d'une GoPro est <b>redressée</b> d'après le polynôme de son objectif, enregistré dans la vidéo : les lignes droites le redeviennent. L'image va dans <code>input/images-video/</code> du disque de données. On peut s'en servir pour générer un modèle (décor, non mesuré) ou pour mesurer.</p>
+    </div>
+    <div class="db frame">
+      <div class="fr-left">
+        <div class="browser small" id="br-frame"></div>
+      </div>
+      <div class="fr-right">
+        <p class="muted" id="fr-info">Aucune vidéo choisie.</p>
+        <div class="fr-stage"><img id="fr-img" alt=""></div>
+        <div class="fr-time hidden" id="fr-controls">
+          <button type="button" data-step="-10">−10 s</button><button type="button" data-step="-1">−1 s</button><button type="button" data-step="-0.2">−0,2</button>
+          <input type="range" id="fr-range" min="0" max="1" step="0.1" value="0">
+          <button type="button" data-step="0.2">+0,2</button><button type="button" data-step="1">+1 s</button><button type="button" data-step="10">+10 s</button>
+          <span class="mono" id="fr-t">0:00,0</span>
+        </div>
+        <div class="fr-out" id="fr-out"></div>
+      </div>
+    </div>
+    <div class="df">
+      <label class="grow"><input type="checkbox" id="fr-undistort" checked> redresser l'objectif (GoPro)</label>
+      <button value="cancel" formnovalidate>Fermer</button>
+      <button type="button" class="primary" id="fr-go" disabled>Tirer cette image</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Mesure sur photo -->
+<dialog id="dlg-measure" class="wide">
+  <form class="dlg" method="dialog">
+    <div class="dh">
+      <h2>Mesurer sur une photo : la taille réelle d'après un objet connu</h2>
+      <p class="muted" style="margin:0"><b>Le mieux</b> : « Situer la photo dans le modèle » (objet reconstruit et fini). Il suffit alors de cliquer le pied et le sommet du scooter, où qu'il soit garé sur le sol autour de l'objet : la perspective est prise en compte. <b>Sinon</b>, le scooter doit être <b>posé tout contre</b> l'objet, à la même distance de l'appareil. Cliquer ses deux extrémités, puis celles de l'objet : le rapport des deux longueurs donne la taille de l'objet. Mesurer de préférence des <b>hauteurs</b>, sur une photo prise de face, à mi-hauteur, de 5 à 15 m, loin des bords de l'image. Faire 3 ou 4 mesures sur des photos différentes : leur écart dit la précision.</p>
+    </div>
+    <div class="db measure">
+      <div class="m-stage" id="m-stage"><img id="m-img" alt=""><canvas id="m-cv"></canvas><p class="m-empty" id="m-empty">Choisir une photo à droite.</p></div>
+      <div class="m-side">
+        <label>Photo <select id="m-photo"></select></label>
+        <details id="m-other"><summary>Une photo du disque…</summary><div class="browser small" id="br-measure"></div></details>
+        <fieldset><legend>Je clique</legend>
+          <label><input type="radio" name="m-seg" value="ref" checked> <span class="sw ref"></span> la référence</label>
+          <label><input type="radio" name="m-seg" value="obj"> <span class="sw obj"></span> l'objet</label>
+        </fieldset>
+        <label>Référence <select id="m-ref"></select></label>
+        <label id="m-ref-own-wrap" class="hidden">longueur réelle <input type="number" id="m-ref-own" step="0.001" min="0.001" placeholder="m"></label>
+        <div class="m-3d" id="m-3d">
+          <button type="button" id="m-situate" title="Retrouve où l'appareil se tenait, d'après les points communs avec les photos du modèle (environ 20 s)">Situer la photo dans le modèle</button>
+          <p class="muted" id="m-3d-state"></p>
+          <label id="m-kind-wrap" class="hidden">La référence est <select id="m-kind">
+            <option value="height">une hauteur : son pied au sol, puis son sommet</option>
+            <option value="ground">une longueur au sol : deux points au sol</option></select></label>
+        </div>
+        <label>Sur l'objet, je mesure <select id="m-what">
+          <option value="hauteur">sa hauteur totale</option>
+          <option value="plus grande dimension">sa plus grande dimension</option></select></label>
+        <p class="m-result" id="m-result">—</p>
+        <button type="button" id="m-add" disabled>Ajouter cette mesure</button>
+        <ul class="m-list" id="m-list"></ul>
+        <p class="m-mean" id="m-mean"></p>
+      </div>
+    </div>
+    <div class="df">
+      <span class="grow">Glisser un point pour l'ajuster. Clic droit : effacer le segment en cours.</span>
+      <button value="cancel" formnovalidate>Fermer</button>
+      <button type="button" id="m-save">Enregistrer les mesures</button>
+      <button type="button" class="primary" id="m-use" disabled>Utiliser la moyenne pour la finition</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlg-photo" class="lightbox">
   <form method="dialog">
     <img id="lb-img" alt="">
@@ -328,6 +502,33 @@ function create(container, onInfo) {
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   let model = null, grid = null, alive = true;
+  // Règle : deux clics sur le modèle (sans glisser) posent deux points ; leur distance est rendue à onMeasure.
+  let measuring = null, marks = [], ruler = null, down = null, markSize = 0.01;
+  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+  function clearMarks() {
+    for (const m of [...marks, ruler]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
+    marks = []; ruler = null;
+  }
+  renderer.domElement.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; });
+  renderer.domElement.addEventListener("pointerup", e => {
+    if (!measuring || !model || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+    const r = renderer.domElement.getBoundingClientRect();
+    ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    ray.setFromCamera(ndc, camera);
+    const hit = ray.intersectObject(model, true)[0];
+    if (!hit) return;
+    if (marks.length >= 2) clearMarks();
+    const dot = new THREE.Mesh(new THREE.SphereGeometry(markSize, 16, 12),
+      new THREE.MeshBasicMaterial({ color: marks.length ? 0xd9480f : 0x0a6a73, depthTest: false }));
+    dot.position.copy(hit.point); dot.renderOrder = 10;
+    scene.add(dot); marks.push(dot);
+    if (marks.length === 2) {
+      ruler = new THREE.Line(new THREE.BufferGeometry().setFromPoints(marks.map(m => m.position)),
+        new THREE.LineBasicMaterial({ color: 0xd9480f, depthTest: false }));
+      ruler.renderOrder = 9; scene.add(ruler);
+      measuring(marks[0].position.distanceTo(marks[1].position));
+    } else measuring(null);
+  });
 
   function resize() {
     const w = container.clientWidth, h = container.clientHeight;
@@ -358,6 +559,7 @@ function create(container, onInfo) {
       });
     }
     model = grid = null;
+    clearMarks();
   }
 
   return {
@@ -370,6 +572,7 @@ function create(container, onInfo) {
           const box = new THREE.Box3().setFromObject(model);
           const size = box.getSize(new THREE.Vector3()), centre = box.getCenter(new THREE.Vector3());
           const radius = Math.max(size.length() / 2, 1e-3);
+          markSize = radius * 0.012;
           const step = Math.pow(10, Math.floor(Math.log10(Math.max(size.x, size.z) || 1)));
           const extent = Math.ceil(Math.max(size.x, size.z) * 1.6 / step) * step;
           grid = new THREE.GridHelper(extent, Math.round(extent / step) * 2, 0x7d8a94, 0xb5bec5);
@@ -389,6 +592,7 @@ function create(container, onInfo) {
         }, undefined, reject);
       });
     },
+    measure(onMeasure) { measuring = onMeasure; clearMarks(); renderer.domElement.style.cursor = onMeasure ? "crosshair" : ""; },
     dispose() { alive = false; clear(); renderer.dispose(); renderer.domElement.remove(); },
   };
 }
@@ -427,14 +631,15 @@ async function api(path, body) {
   return data;
 }
 
-const S = { tab: "objects", selected: null, objects: [], generated: [], library: { objects: [] }, machine: null,
+const S = { tab: "objects", selected: null, objects: [], generated: [], imported: [], library: { objects: [] }, machine: null,
   job: null, logN: null, logOffset: 0, onJobEnd: null, viewer: null, dataRoot: "" };
 
 /* ------------------------------------------------------------------ barre machine */
 function chips(m) {
   const box = $("#chips"); box.replaceChildren();
   const add = (cls, label, value, title) => box.append(el("span", { class: "chip " + cls, title }, label, el("b", { text: value })));
-  if (!m.mounted) add("crit", "Disque de données", "non monté", "udisksctl mount -b /dev/sda1");
+  if (!m.mounted) box.append(el("button", { type: "button", class: "chip crit", title: "Monter le disque (udisks, sans mot de passe)", onclick: mountDisk },
+    "Disque de données", el("b", { text: "non monté : monter" })));
   else add(m.free_data_gib < m.limits.min_free_data_disk_gb ? "crit" : "ok", "KODAK libre", fmt(m.free_data_gib, 0) + " Gio", m.data_root);
   add(m.free_system_gib < m.limits.min_free_system_disk_gb ? "crit" : "", "Interne libre", fmt(m.free_system_gib, 0) + " Gio");
   add(m.available_ram_gib < m.limits.min_available_ram_gb ? "warn" : "", "Mémoire dispo", `${fmt(m.available_ram_gib)} / ${fmt(m.total_ram_gib, 0)} Gio`,
@@ -455,6 +660,7 @@ function renderList() {
   const list = $("#list"); list.replaceChildren();
   $("#c-objects").textContent = S.objects.length || "";
   $("#c-generated").textContent = S.generated.length || "";
+  $("#c-imported").textContent = S.imported.length || "";
   $("#c-library").textContent = S.library.objects.length || "";
   let items = [];
   if (S.tab === "objects") {
@@ -462,7 +668,7 @@ function renderList() {
     items = S.objects.map(o => {
       const st = o.steps;
       const order = ["import", "analyze", "align", "reconstruct", "optimize", "export", "publish"];
-      return { key: "o:" + o.id, title: o.name || o.id,
+      return { key: "o:" + o.id, title: o.name || o.id, extra: `${o.id} ${o.city || ""}`,
         sub: `${o.photos} photo${o.photos > 1 ? "s" : ""}${o.videos ? " (vidéo)" : ""}`,
         img: o.preview ? dataUrl(`workspace/${o.id}/export/preview.png`) : o.thumb ? thumbUrl(o.id, o.thumb, 120) : null,
         dots: order.map(k => k === "align" && typeof st.align === "string" ? alignClass(st.align)
@@ -472,12 +678,40 @@ function renderList() {
     if (!S.generated.length) list.append(el("p", { class: "empty", text: "Aucun modèle généré." }));
     items = S.generated.map(g => ({ key: "g:" + g.path, title: g.name, sub: `${g.engine} · ${g.photos} photo${g.photos > 1 ? "s" : ""} · ${g.group}`,
       img: g.files.preview ? dataUrl(g.files.preview) : null }));
+  } else if (S.tab === "imported") {
+    if (!S.imported.length) list.append(el("p", { class: "empty", text: "Aucun modèle importé. « Ouvrir un fichier 3D… » pour un .blend, .glb, .obj, .fbx…" }));
+    items = S.imported.map(m => ({ key: "i:" + m.path, title: m.name || m.id,
+      sub: `${(m.source.format || "").toUpperCase()} · ${m.unit === "m" ? "en mètres" : "sans échelle"}${m.published ? " · publié" : ""}`,
+      img: m.files.preview ? dataUrl(m.files.preview) : null }));
   } else {
     if (!S.library.objects.length) list.append(el("p", { class: "empty", text: "La bibliothèque est vide. Un objet exporté s'y publie depuis sa fiche." }));
-    items = S.library.objects.map(o => ({ key: "l:" + o.id, title: o.name || o.id, sub: `${o.category || "sans catégorie"} · ${o.method}`,
-      img: o.files_url.preview ? dataUrl(o.files_url.preview) : null }));
+    const where = o => o.place?.city ? [o.place.city, o.place.province !== o.place.city ? o.place.province : null, o.place.country].filter(Boolean).join(", ") : "Lieu inconnu";
+    const sorted = [...S.library.objects].sort((a, b) => (where(a) === "Lieu inconnu") - (where(b) === "Lieu inconnu")
+      || where(a).localeCompare(where(b), "fr") || (a.name || a.id).localeCompare(b.name || b.id, "fr"));
+    let last = null;
+    for (const o of sorted) {
+      if (where(o) !== last) { last = where(o); items.push({ header: last, count: sorted.filter(x => where(x) === last).length }); }
+      items.push({ key: "l:" + o.id, title: o.name || o.id, sub: `${o.category || "sans catégorie"} · ${o.method}`, extra: `${o.id} ${where(o)}`,
+        img: o.files_url.preview ? dataUrl(o.files_url.preview) : null });
+    }
+  }
+  const q = norm(S.filter || "");
+  if (q) {
+    const hit = it => norm([it.title, it.sub, it.extra].filter(Boolean).join(" ")).includes(q);
+    const kept = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (!it.header) { if (hit(it)) kept.push(it); continue; }
+      const group = []; let j = i + 1;
+      for (; j < items.length && !items[j].header; j++) if (hit(items[j]) || hit(it)) group.push(items[j]);
+      if (group.length) kept.push({ ...it, count: group.length }, ...group);
+      i = j - 1;
+    }
+    items = kept;
+    if (!items.length) list.append(el("p", { class: "empty", text: `Rien ne correspond à « ${S.filter} ».` }));
   }
   for (const it of items) {
+    if (it.header) { list.append(el("h4", { class: "group", text: `${it.header} (${it.count})` })); continue; }
     list.append(el("button", { class: "item", "aria-current": S.selected === it.key ? "true" : "false", onclick: () => select(it.key) },
       it.img ? el("img", { src: it.img, alt: "", loading: "lazy" }) : el("span", { class: "noimg" }),
       el("span", {}, el("div", { class: "t", text: it.title }), el("div", { class: "s", text: it.sub }),
@@ -485,57 +719,95 @@ function renderList() {
   }
 }
 
+const norm = t => String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+document.querySelector("header h1").addEventListener("click", () => select(null));
+document.querySelector("header h1").title = "Accueil : ce qui reste à faire";
+$("#filter").addEventListener("input", e => { S.filter = e.target.value.trim(); renderList(); });
+
 function alignClass(a) {
   const [r, n] = a.split("/").map(Number);
   return r >= Math.max(5, 0.8 * n) ? "ok" : r >= 5 ? "warn" : "crit";
 }
 
 async function refreshLists() {
-  const [objects, generated, lib] = await Promise.all([api("/api/objects"), api("/api/generated"), api("/api/library")]);
-  S.objects = objects; S.generated = generated; S.library = lib;
+  const [objects, generated, imported, lib] = await Promise.all([api("/api/objects"), api("/api/generated"),
+    api("/api/imported"), api("/api/library")]);
+  S.objects = objects; S.generated = generated; S.imported = imported; S.library = lib;
   renderList();
 }
 
 /* ------------------------------------------------------------------ fiche */
 function select(key) {
   S.selected = key;
-  if (key) history.replaceState(null, "", `?t=${encodeURIComponent(TOKEN)}#${encodeURIComponent(key)}`);
+  history.replaceState(null, "", `?t=${encodeURIComponent(TOKEN)}` + (key ? `#${encodeURIComponent(key)}` : ""));
   renderList();
   renderDetail();
 }
 
 function disposeViewer() { S.viewer?.dispose(); S.viewer = null; }
 
-function viewerBlock(models, preview, { measured, unitNote } = {}) {
-  // models: [{label, url}] ; preview: url d'image de secours
+function viewerBlock(models, preview, { measured, unitNote, onScale } = {}) {
+  // models: [{label, url}] ; preview: url d'image de secours ;
+  // onScale(hauteur_m, mesure) : la règle propose une hauteur réelle tirée d'une distance connue.
   const box = el("div", { class: "viewer" });
   const dims = el("div", { class: "dims" });
   const msg = el("div", { class: "msg", text: "Chargement du modèle…" });
   const overlay = el("div", { class: "overlay" });
-  box.append(overlay, dims, msg);
+  const rulerBox = el("div", { class: "ruler hidden" });
+  box.append(overlay, dims, msg, rulerBox);
+  const outer = el("div", {}, box, unitNote ? el("p", { class: "banner warn unit-note", text: unitNote }) : null);
+  let lastInfo = null, rulerBtn = null;
+  const u = measured ? "m" : "u";
+  function rulerShow(dist) {
+    rulerBox.classList.remove("hidden");
+    if (dist == null) { rulerBox.replaceChildren(el("span", { text: "Cliquer deux points sur le modèle (sans glisser)." })); return; }
+    const real = el("input", { type: "number", step: "0.001", min: "0.001", placeholder: "m", "aria-label": "distance réelle en mètres" });
+    const use = el("button", { type: "button", class: "primary", text: "Mettre à l'échelle", disabled: true });
+    const out = el("span", { class: "muted" });
+    real.oninput = () => {
+      const r = Number(real.value);
+      use.disabled = !(r > 0 && lastInfo);
+      out.textContent = r > 0 && lastInfo ? `→ hauteur réelle ${fmt(lastInfo.size[1] * r / dist, 3)} m` : "";
+    };
+    use.onclick = () => onScale(Number((lastInfo.size[1] * Number(real.value) / dist).toFixed(4)),
+      { how: "3d", what: "distance entre deux points du modèle", ref_m: Number(real.value), obj_px: dist,
+        result_m: Number((lastInfo.size[1] * Number(real.value) / dist).toFixed(4)), at: new Date().toISOString().slice(0, 19) });
+    rulerBox.replaceChildren(el("b", { text: `Distance : ${fmt(dist, 3)} ${u}` }),
+      onScale ? el("span", {}, " · en vrai ", real, " m ", out, " ", use) : null);
+  }
   const fallback = () => {
     msg.remove();
     if (preview) box.prepend(el("img", { class: "fallback", src: preview, alt: "Aperçu du modèle" }));
     else box.append(el("div", { class: "msg", text: "Pas d'aperçu." }));
     dims.textContent = window.Viewer3D ? "" : "vue 3D indisponible (pas de réseau pour three.js) : aperçu fixe";
   };
-  if (!models.length) { fallback(); return box; }
+  if (!models.length) { fallback(); return outer; }
   const start = () => {
     if (!window.Viewer3D) return fallback();
     disposeViewer();
     const v = window.Viewer3D.create(box, info => {
+      lastInfo = info;
       const [x, y, z] = info.size;
-      const u = measured ? "m" : "u";
       dims.textContent = `${fmt(x, 2)} × ${fmt(z, 2)} au sol, ${fmt(y, 2)} de haut (${u}) · ${fmt(info.triangles, 0)} triangles · carreau ${fmt(info.gridStep, 2)} ${u}`
-        + (unitNote ? ` · ${unitNote}` : "");
+;
     });
     S.viewer = v;
     const show = m => {
       msg.textContent = "Chargement du modèle…"; if (!msg.isConnected) box.append(msg);
-      for (const b of overlay.children) b.setAttribute("aria-pressed", b.dataset.url === m.url ? "true" : "false");
+      for (const b of overlay.children) if (b.dataset.url) b.setAttribute("aria-pressed", b.dataset.url === m.url ? "true" : "false");
+      if (rulerBtn?.getAttribute("aria-pressed") === "true") rulerShow(null);
       v.load(m.url).then(() => msg.remove(), () => { msg.textContent = "Le modèle ne se charge pas."; });
     };
     for (const m of models) overlay.append(el("button", { type: "button", "data-url": m.url, onclick: () => show(m), text: m.label }));
+    rulerBtn = el("button", { type: "button", class: "tool", "aria-pressed": "false", text: "📏 Mesurer",
+      title: "Règle : cliquer deux points du modèle pour lire leur distance" + (onScale ? ", et donner leur distance réelle pour mettre le modèle à l'échelle" : ""),
+      onclick: () => {
+        const on = rulerBtn.getAttribute("aria-pressed") !== "true";
+        rulerBtn.setAttribute("aria-pressed", String(on));
+        v.measure(on ? rulerShow : null);
+        if (on) rulerShow(null); else rulerBox.classList.add("hidden");
+      } });
+    overlay.append(rulerBtn);
     show(models[0]);
   };
   if (window.Viewer3D) queueMicrotask(start);
@@ -544,7 +816,7 @@ function viewerBlock(models, preview, { measured, unitNote } = {}) {
     window.addEventListener("viewer3d-ready", () => { if (!done && box.isConnected) { done = true; start(); } }, { once: true });
     setTimeout(() => { if (!done && box.isConnected) { done = true; fallback(); } }, 6000);
   }
-  return box;
+  return outer;
 }
 
 async function renderDetail() {
@@ -555,13 +827,78 @@ async function renderDetail() {
   try {
     if (key.startsWith("o:")) d.replaceChildren(await objectView(key.slice(2)));
     else if (key.startsWith("g:")) d.replaceChildren(generatedView(S.generated.find(g => g.path === key.slice(2))));
+    else if (key.startsWith("i:")) d.replaceChildren(importedView(S.imported.find(m => m.path === key.slice(2))));
     else d.replaceChildren(libraryView(S.library.objects.find(o => o.id === key.slice(2))));
   } catch (e) {
     d.replaceChildren(el("p", { class: "banner crit", text: "Lecture impossible : " + e.message }));
   }
 }
 
+const dur = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`;
+
+// Durée et batterie d'une reconstruction, d'après les calculs déjà faits (historique), sinon d'après les deux
+// premiers objets réels : 15 min pour 22 photos, 60 min pour 69 (0,7 à 0,9 min par photo).
+function reconstructEstimate(photos) {
+  const past = (S.history || []).filter(h => h.kind === "reconstruct" && h.status === "ok" && h.seconds > 300 && !/alignement/i.test(h.label));
+  const lo = Math.round(photos * 0.7), hi = Math.round(photos * 0.9);
+  const drain = past.filter(h => h.battery?.[0] != null && h.battery?.[1] != null && h.battery[0] > h.battery[1])
+    .map(h => (h.battery[0] - h.battery[1]) / (h.seconds / 60));
+  const perMin = drain.length ? drain.reduce((a, b) => a + b, 0) / drain.length : null;
+  return `≈ ${lo} à ${hi} min pour ${photos} photos` + (perMin ? ` · ≈ ${Math.round(lo * perMin)} à ${Math.round(hi * perMin)} % de batterie (mesuré sur ${drain.length} calcul(s))` : " · coût en batterie : pas encore mesuré (noté à partir de maintenant)");
+}
+
+// Ce qui reste à faire pour un objet photographié, dans l'ordre de la chaîne.
+function todoOf(o) {
+  const st = o.steps, out = [];
+  const al = typeof st.align === "string" ? st.align.split("/").map(Number) : null;
+  if (!st.analyze) out.push(["Analyser les photos", "next"]);
+  else if (st.align == null) out.push(["Vérifier l'alignement", "next"]);
+  else if (st.align === false || (al && al[0] < 5)) out.push([`lot inutilisable pour un modèle (${al ? `${al[0]}/${al[1]} photos raccordées` : "alignement échoué"})`, "muted"]);
+  else if (st.reconstruct !== true) out.push(["Reconstruire", "next"]);
+  else if (!st.optimize) out.push(["Finition", "next"]);
+  else {
+    if (!o.scale_known) out.push(["Échelle inconnue : mesurer", "warn"]);
+    if (!st.export) out.push(["Exporter", "next"]);
+    if (o.gap_deg > 40) out.push([`côté peu photographié (${fmt(o.gap_deg, 0)}°)`, "warn"]);
+    if (st.export && !o.recipe) out.push(["Recette 3D Buggy", o.scale_known ? "next" : "muted"]);
+    if (st.export && !o.located) out.push(["Position", "next"]);
+    if (st.export && !st.publish) out.push(["Publier", o.scale_known ? "next" : "muted"]);
+  }
+  return out;
+}
+
 function welcome() {
+  const rows = S.objects.map(o => ({ o, todo: todoOf(o) })).filter(r => r.todo.length);
+  const live = rows.filter(r => !r.todo.every(([, c]) => c === "muted")), idle = rows.filter(r => r.todo.every(([, c]) => c === "muted"));
+  const row = ({ o, todo }) => el("li", {},
+    o.preview ? el("img", { src: dataUrl(`workspace/${o.id}/export/preview.png`), alt: "" }) : o.thumb ? el("img", { src: thumbUrl(o.id, o.thumb, 120), alt: "" }) : el("span", { class: "noimg" }),
+    el("div", {}, el("b", { text: o.name || o.id }), el("div", { class: "muted", text: `${o.photos} photos${o.city ? " · " + o.city : ""}` })),
+    el("div", { class: "what" }, todo.map(([t, c]) => el("span", { class: `pill ${c === "next" ? "acc" : c === "warn" ? "warn" : ""}`, text: t }))),
+    el("button", { type: "button", text: "Ouvrir", onclick: () => { setTab("objects"); select("o:" + o.id); } }));
+  const t = x => x == null ? "" : new Date(typeof x === "number" ? x * 1000 : x).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+  const cities = {};
+  for (const o of S.library.objects) { const c = o.place?.city || "Lieu inconnu"; cities[c] = (cities[c] || 0) + 1; }
+  return el("div", { class: "dash" },
+    el("h2", { text: "Atelier" }),
+    S.machine && !S.machine.mounted ? el("p", { class: "banner crit" }, "Le disque de données n'est pas monté. ",
+      el("button", { type: "button", onclick: mountDisk, text: "Monter le disque" })) : null,
+    el("section", {}, el("h3", { text: "À faire" }),
+      live.length ? el("ul", { class: "todo" }, live.map(row)) : el("p", { class: "muted", text: "Rien en attente : tous les objets sont finis." }),
+      idle.length ? el("details", {}, el("summary", { class: "muted", text: `${idle.length} lot(s) de photos sans modèle possible (repérages)` }), el("ul", { class: "todo" }, idle.map(row))) : null),
+    el("section", {}, el("h3", { text: "Bibliothèque" }),
+      S.library.objects.length ? el("div", { class: "cities" }, Object.entries(cities).sort().map(([c, n]) =>
+        el("button", { type: "button", text: `${c} (${n})`, onclick: () => { setTab("library"); $("#filter").value = c === "Lieu inconnu" ? "" : c; S.filter = $("#filter").value; renderList(); } })))
+        : el("p", { class: "muted", text: "Vide : un objet exporté s'y publie depuis sa fiche." }),
+      el("p", { class: "muted", text: `${S.generated.length} modèle(s) générés par IA, ${S.imported.length} importé(s) de fichiers 3D.` })),
+    S.history?.length ? el("section", {}, el("h3", { text: "Derniers calculs" }), el("ul", { class: "hist" }, S.history.map(h =>
+      el("li", {}, el("span", { class: "st", text: h.status === "ok" ? "✓" : h.status === "running" ? "…" : "✗", title: h.status }),
+        el("span", { class: "muted", text: t(h.finished || h.started) }), el("span", { text: h.label, style: "flex:1" }),
+        el("span", { class: "muted", text: [h.seconds != null ? dur(h.seconds) : null,
+          h.battery?.[0] != null && h.battery?.[1] != null ? `batterie ${h.battery[0]} → ${h.battery[1]} %` : null].filter(Boolean).join(" · ") }))))) : null,
+    el("details", {}, el("summary", { text: "Comment ça marche" }), welcomeHelp()));
+}
+
+function welcomeHelp() {
   return el("div", { class: "welcome" },
     el("h2", { text: "Des photos d'un objet réel au modèle prêt pour Godot" }),
     el("ol", {},
@@ -572,7 +909,16 @@ function welcome() {
       el("li", {}, el("b", { text: "Finition" }), " : taille réelle si tu donnes une dimension, version jeu allégée."),
       el("li", {}, el("b", { text: "Export et publication" }), " : contrôle par Godot, puis ajout à la bibliothèque.")),
     el("p", { class: "muted", text: "Avec une ou deux photos seulement, « Générer » produit un modèle par IA : utile comme décor, mais sa géométrie est inventée." }),
-    S.machine && !S.machine.mounted ? el("p", { class: "banner crit" }, "Le disque de données n'est pas monté. Dans un terminal : ", el("code", { text: "udisksctl mount -b /dev/sda1" })) : null);
+    el("p", { class: "muted" }, "Un modèle déjà fait, dans Blender ou ailleurs : « Ouvrir un fichier 3D… ». Chaque modèle fini s'ouvre dans Blender, se publie dans la bibliothèque, ou devient une recette pour 3D Buggy."),
+    el("h3", { text: "Prise de vue", style: "margin-top:14px" }),
+    el("ul", {},
+      el("li", {}, el("b", { text: "Un tour complet" }), " : 20 à 40 photos d'un seul objet entier, une tous les 10 à 20°, à la même distance, sans trou de plus de 40°."),
+      el("li", {}, el("b", { text: "Téléphone" }), " : ni zoom, ni mode portrait, ni filtre ; GPS allumé (position sur la carte)."),
+      el("li", {}, el("b", { text: "Lumière et passage" }), " : matin ou ciel couvert, sans contre-jour ; peu de gens et de véhicules qui bougent."),
+      el("li", {}, el("b", { text: "Échelle" }), " : une dimension au mètre ruban, ou un objet connu tout contre (le scooter : 1,032 m de haut, 1,870 m de long), mesuré sur 3 ou 4 photos ",
+        el("i", { text: "qu'on n'ajoute pas à l'objet" }), "."),
+      el("li", {}, el("b", { text: "Envoi" }), " : en fichiers ou en .zip ; WhatsApp et Telegram compressent et retirent le GPS.")),
+    el("p", { class: "muted", text: "Le guide complet : docs/GUIDE_PRISE_DE_VUE.md." }));
 }
 
 function runForm(fields, button, onRun) {
@@ -598,8 +944,19 @@ async function objectView(id) {
     wrap.append(el("div", { class: "banner warn", text: `Les photos forment ${al.groups.length} groupes séparés (${al.groups.join(", ")} photos) : seul le plus grand sera reconstruit. Il manque des photos de transition entre eux.` }));
   }
 
-  const left = el("div"), right = el("div");
+  const left = el("div"), right = el("div", { class: "right-col" });
   wrap.append(el("div", { class: "grid2" }, left, right));
+  // Une dimension mesurée (photo ou règle 3D) va dans le formulaire de la finition, à relancer par l'utilisateur.
+  const fillScale = (metres, what) => {
+    const f = wrap.querySelector("input[name=height]")?.form;
+    if (!f) return;
+    const longest = what === "plus grande dimension";
+    f.elements.height.value = longest ? "" : metres;
+    f.elements.longest.value = longest ? metres : "";
+    f.scrollIntoView({ block: "center", behavior: "smooth" });
+    f.classList.add("flash"); setTimeout(() => f.classList.remove("flash"), 2000);
+    (longest ? f.elements.longest : f.elements.height).focus({ preventScroll: true });
+  };
 
   // Visionneuse
   const models = [];
@@ -608,11 +965,24 @@ async function objectView(id) {
   const scaleKnown = o.optimize?.scale?.known;
   if (models.length || o.files.preview) {
     left.append(viewerBlock(models, o.files.preview ? dataUrl(`workspace/${id}/export/preview.png`) : null,
-      { measured: scaleKnown, unitNote: scaleKnown ? null : "échelle inconnue : donner une dimension à la finition" }));
+      { measured: scaleKnown, unitNote: scaleKnown ? null : "Échelle inconnue : donner une dimension à la finition (📏 Mesurer dans la vue, ou « Mesurer sur une photo… »).",
+        onScale: (h, entry) => { o.measures = [...(o.measures || []), entry]; api("/api/measures", { id, measures: o.measures }).catch(() => {}); fillScale(h, "hauteur"); } }));
   }
 
   // Photos
-  const photosCard = el("div", { class: "card" }, el("h3", { text: `Photos (${o.photos.length})` }));
+  const photosCard = el("div", { class: "card" }, el("div", { class: "card-head" }, el("h3", { text: `Photos (${o.photos.length})` }),
+    el("button", { type: "button", text: "Ajouter des photos…", disabled: busy(), onclick: () => addPhotos(id),
+      title: "Ajouter des photos à cet objet (les doublons sont écartés), puis refaire analyse et reconstruction" })));
+  const gap = o.coverage?.largest_azimuth_gap_deg, between = o.coverage?.gap_between;
+  if (gap > 40 && between?.length === 2) {
+    const orig = n => o.photos.find(p => p.name.replace(/\.[^.]+$/, "") === n.replace(/\.[^.]+$/, ""));
+    const [pa, pb] = between.map(orig);
+    photosCard.append(el("div", { class: "banner warn gap" },
+      el("div", {}, el("b", { text: `Côté peu photographié : ${fmt(gap, 0)}° sans photo` }),
+        ` entre ces deux photos (le tour en fait d'habitude ${fmt(o.coverage.median_azimuth_step_deg, 0)}° par photo). En reprendre ${Math.max(2, Math.round(gap / 15) - 1)} ou ${Math.round(gap / 15)} en allant de l'une à l'autre, à la même hauteur, puis « Ajouter des photos… » et refaire la reconstruction.`),
+      el("div", { class: "pair" }, ...[pa, pb].filter(Boolean).map(p => el("button", { type: "button", class: "ph", title: p.name, onclick: () => openPhoto(id, p) },
+        el("img", { src: thumbUrl(id, p.name), alt: p.name }), el("span", { class: "tag", text: p.taken ? p.taken.slice(11, 19) : p.name }))))));
+  }
   if (a.messages?.length) photosCard.append(el("ul", { class: "msgs" }, a.messages.map(m => el("li", { class: m.level, text: m.text }))));
   photosCard.append(el("p", { class: "legend" }, "Cadre rouge : écartée par l'analyse ; orange : à surveiller. ",
     al?.ok ? "Pastille : groupe d'alignement (« × » : ne se raccorde à aucune autre)." : "", " Chiffre : flou mesuré, en pixels."));
@@ -656,7 +1026,8 @@ async function objectView(id) {
 
   step(4, "Reconstruction", st.reconstruct ? "ok" : "",
     st.reconstruct ? `faite en ${fmt(o.reconstruct.seconds / 60, 0)} min${o.coverage ? ` · plus grand angle non photographié ${fmt(o.coverage.largest_azimuth_gap_deg, 0)}°` : ""}`
-      : "maillage dense, retrait du sol, texture · plusieurs minutes à plus d'une heure",
+      : o.reconstruct?.stopped ? `arrêtée le ${o.reconstruct.stopped.at} : ${o.reconstruct.stopped.reason}. Les étapes finies sont gardées : relancer, une fois la batterie rechargée, reprend là où elle s'est arrêtée.`
+      : `maillage dense, retrait du sol, texture · ${reconstructEstimate(o.photos.length)}`,
     runForm([
       el("label", {}, el("input", { type: "checkbox", name: "refine" }), "affinage (long)"),
       el("label", {}, el("input", { type: "checkbox", name: "keep_ground" }), "garder le sol"),
@@ -671,11 +1042,15 @@ async function objectView(id) {
 
   const sc = o.optimize?.scale;
   step(5, "Finition", stepClass(st.optimize),
-    o.optimize ? `${fmt(o.optimize.triangles[0], 0)} → ${fmt(o.optimize.triangles[1], 0)} triangles (jeu) · ${sc?.known ? `échelle réelle (${sc.basis} = ${sc.metres} m)` : "échelle inconnue"}`
+    el("span", {}, o.optimize ? `${fmt(o.optimize.triangles[0], 0)} → ${fmt(o.optimize.triangles[1], 0)} triangles (jeu) · ${sc?.known ? `échelle réelle (${sc.basis} = ${sc.metres} m)` : "échelle inconnue"}`
       : "nettoyage, mise à l'échelle, version jeu allégée, aperçu",
+      o.measures?.length ? el("span", { class: "measures" }, ` · ${o.measures.length} mesure(s) gardée(s) : `,
+        o.measures.map(m => `${fmt(m.result_m, 3)} m (${m.how === "3d" ? "règle 3D" : m.what})`).join(", ")) : null),
     runForm([
       el("label", {}, "Hauteur réelle", el("input", { type: "number", name: "height", step: "0.001", min: "0.001", placeholder: "m" })),
       el("label", {}, "ou plus grande dimension", el("input", { type: "number", name: "longest", step: "0.001", min: "0.001", placeholder: "m" })),
+      el("button", { type: "button", text: "📐 Mesurer sur une photo…",
+        title: "Taille de l'objet d'après un objet de taille connue (le scooter) sur la même photo", onclick: () => openMeasure(o, id, fillScale) }),
       el("label", {}, "Triangles (jeu)", el("input", { type: "number", name: "game_triangles", value: "5000", min: "200", step: "100" })),
       el("label", {}, "Texture (jeu)", el("select", { name: "game_texture" }, ["512", "1024", "2048"].map(v => el("option", { value: v, selected: v === "1024", text: v + " px" })))),
       el("label", {}, el("input", { type: "checkbox", name: "force" }), "passer outre la mémoire juste")],
@@ -704,8 +1079,30 @@ async function objectView(id) {
     nextKey === "publish");
 
   right.append(el("div", { class: "card" }, el("h3", { text: "Étapes" }), steps));
+  if (o.files.high) right.append(blenderCard({ high: `workspace/${id}/export/model_high.glb`,
+    game: o.files.game ? `workspace/${id}/export/model_game.glb` : null }));
   if (o.export) right.append(metaCard(o.export));
+  if (o.export) right.append(buggyCard((o.export.adapters || {})["3d_buggy"], `workspace/${id}/export`, { id },
+    !(o.export.measured && o.export.scale?.known)));
+  if (o.export) right.append(placeCard(o.export.location, (o.export.adapters || {})["3d_buggy"], { id }, o.export.place));
+  jumpBar(right);
   return wrap;
+}
+
+// Raccourcis en tête de la colonne de droite : une fiche finie y empile cinq cartes.
+function jumpBar(col) {
+  const cards = [...col.children].filter(c => c.querySelector("h3"));
+  if (cards.length < 3) return;
+  col.prepend(el("nav", { class: "jump", "aria-label": "Aller à" }, cards.map(c =>
+    el("button", { type: "button", text: c.querySelector("h3").textContent.replace(/ pour 3D Buggy| et éditeur de circuits|Dans la /, ""),
+      onclick: () => c.scrollIntoView({ behavior: "smooth", block: "start" }) }))));
+}
+
+function addPhotos(id) {
+  $("#new-id").dataset.touched = "1"; $("#new-id").value = id;
+  newBr.reset();
+  newDlg.showModal();
+  newBr.go(localStorage.getItem("chantrea.lastdir") || "");
 }
 
 function metaCard(m) {
@@ -729,6 +1126,47 @@ function collisionText(c, metres) {
   return `enveloppe convexe de ${c.points} points ; le modèle en dépasse d'environ ${gap} (mesuré face par face)`;
 }
 
+// Adaptateur 3D Buggy : le modèle fini réécrit en recette de pièces simples (exporters/buggy.py).
+function buggyCard(b, exportRel, body, needHeight) {
+  const card = el("div", { class: "card" }, el("h3", { text: "Recette pour 3D Buggy" }));
+  if (b) {
+    const g = b.game, f = b.f_score || {};
+    const gameText = !g ? "pas contrôlée" : g.ok === null ? `pas contrôlée : ${g.error}`
+      : `${g.ok ? "construite" : "PAS construite en entier"} : ${fmt(g.parts_kept, 0)} pièces gardées sur ${fmt(g.parts, 0)}, ${fmt(g.triangles, 0)} triangles, ${g.capsules} capsule(s) de collision (jeu ${g.game_revision}${g.stale_copy ? `, copie en retard sur ${g.game_main}` : ""})`;
+    card.append(el("dl", { class: "kv" },
+      el("dt", { text: "Sorte" }), el("dd", { class: "mono", text: b.kind }),
+      el("dt", { text: "Pièces" }), el("dd", { text: `${fmt(b.parts, 0)} · coût ${fmt(b.cost, 0)} sur 3 000 · ${b.colours} couleurs` }),
+      el("dt", { text: "Taille" }), el("dd", { text: b.size_m ? b.size_m.map(v => fmt(v, 2)).join(" × ") + " m" : "—" }),
+      el("dt", { text: "Fidélité" }), el("dd", { text: `F ${fmt(f["1%"], 2)} à 1 %, ${fmt(f["3%"], 2)} à 3 % de la taille` }),
+      el("dt", { text: "Dans le jeu" }), el("dd", { text: gameText }),
+      el("dt", { text: "Échelle" }), el("dd", { text: b.scale }),
+      el("dt", { text: "Faite" }), el("dd", { text: `${b.created} en ${fmt(b.seconds, 0)} s` })));
+    card.append(el("img", { class: "recipe-pic", src: dataUrl(`${exportRel}/${b.files.picture}`) + "&v=" + encodeURIComponent(b.created), alt: "Le modèle et sa recette, de face, de côté et de trois quarts" }));
+    const copy = el("button", { type: "button", text: "Copier la recette", onclick: async () => {
+      try {
+        const text = await (await fetch(dataUrl(`${exportRel}/${b.files.recipe}`))).text();
+        await navigator.clipboard.writeText(text);
+        copy.textContent = "Recette copiée";
+      } catch (e) { toast("Copie impossible : " + e.message); }
+    } });
+    card.append(el("div", { class: "buttons" }, copy),
+      el("p", { class: "recipe-note", text: "À coller dans l'atelier de l'éditeur de circuits : « La recette en texte (JSON) », puis « Appliquer ce texte »." }));
+  } else {
+    card.append(el("p", { class: "recipe-note", text: "Le jeu ne charge pas de modèle 3D : il construit ses objets à partir de pièces simples. Cette étape réécrit le modèle en 190 pièces au plus (boîtes, cylindres, cônes), puis vérifie que le code du jeu la construit." }));
+  }
+  card.append(runForm([
+    el("label", {}, needHeight ? "Hauteur réelle (obligatoire)" : "Hauteur réelle (facultatif)",
+      el("input", { type: "number", name: "height", step: "0.01", min: "0.01", max: "60", placeholder: "m", required: needHeight })),
+    el("label", {}, "Nom", el("input", { type: "text", name: "name", size: 18, maxlength: 60, value: b?.name || "" })),
+    el("label", { title: "Pour amener la face avant de l'objet vers +Z, la face que le jeu tourne vers la route" }, "Tourner de",
+      el("input", { type: "number", name: "turn", step: "15", min: "-360", max: "360", value: b?.turn_deg || 0 }), "°"),
+    el("label", {}, el("input", { type: "checkbox", name: "refresh_game" }), "refaire la copie du jeu si elle est en retard")],
+    { text: b ? "Refaire la recette" : "Faire la recette" },
+    f => launch({ kind: "recipe", ...body, options: { height: val(f, "height"), name: val(f, "name"), turn: val(f, "turn"),
+      refresh_game: val(f, "refresh_game") } })));
+  return card;
+}
+
 function generatedView(g) {
   if (!g) return el("p", { class: "empty", text: "Modèle introuvable." });
   const models = [];
@@ -747,6 +1185,10 @@ function generatedView(g) {
           el("dt", { text: "Triangles" }), el("dd", { text: g.triangles ? `${fmt(g.triangles.high, 0)} (complet), ${fmt(g.triangles.game, 0)} (jeu)` : "—" }),
           el("dt", { text: "Collision" }), el("dd", { text: collisionText(g.collision, false) }),
           el("dt", { text: "Créé" }), el("dd", { text: g.created || "—" }))),
+        blenderCard(g.files),
+        publishCard({ path: g.path }, g.published, g.name, "Le modèle entre dans la bibliothèque marqué « généré par IA, non mesuré », sans échelle."),
+        buggyCard(g.buggy, `${g.path}/export`, { path: g.path }, true),
+        placeCard(g.location, g.buggy, { path: g.path }, g.place),
         el("div", { class: "card" }, el("h3", { text: "Photos détourées données au moteur" }),
           el("div", { class: "inputs" }, g.inputs.map(p => el("img", { src: dataUrl(p), alt: "", loading: "lazy" })))))));
 }
@@ -763,11 +1205,151 @@ function libraryView(o) {
     el("div", { class: "grid2" },
       el("div", {}, viewerBlock(models, o.files_url.preview ? dataUrl(o.files_url.preview) : null, { measured: o.scale_known })),
       el("div", { class: "card" }, el("h3", { text: "Dans la bibliothèque" }), el("dl", { class: "kv" },
+        el("dt", { text: "Lieu" }), el("dd", { text: o.place?.city ? [o.place.commune, o.place.city, o.place.province, o.place.country].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ") : "inconnu" }),
+        o.name_source ? el("dt", { text: "Nom" }) : null, o.name_source ? el("dd", { text: `d'après ${o.name_source}` }) : null,
         el("dt", { text: "Méthode" }), el("dd", { text: o.method }),
         el("dt", { text: "Taille" }), el("dd", { text: o.size ? `${fmt(o.size.x, 3)} × ${fmt(o.size.y, 3)} × ${fmt(o.size.z, 3)} ${o.unit}` : "—" }),
         el("dt", { text: "Triangles (jeu)" }), el("dd", { text: fmt(o.triangles_game, 0) }),
         el("dt", { text: "Publié" }), el("dd", { text: o.published }),
-        el("dt", { text: "Dossier" }), el("dd", { class: "mono", text: `library/${o.path}` })))));
+        el("dt", { text: "Dossier" }), el("dd", { class: "mono", text: `library/${o.path}` })),
+        el("div", { class: "buttons", style: "margin-top:12px" },
+          o.files_url.high ? blenderButton("Ouvrir dans Blender", { paths: [o.files_url.high] }) : null,
+          o.files_url.high && o.files_url.game ? blenderButton("Complet et version jeu côte à côte", { paths: [o.files_url.high, o.files_url.game] }) : null))));
+}
+
+/* Blender, bibliothèque, modèles importés */
+async function openBlender(body, btn) {
+  try {
+    const r = await api("/api/blender", body);
+    if (btn) { btn.textContent = `Blender s'ouvre (${r.opened})…`; setTimeout(() => { btn.textContent = btn.dataset.label; }, 5000); }
+  } catch (e) { toast(e.message); }
+}
+function blenderButton(label, body) {
+  const b = el("button", { type: "button", text: label, "data-label": label, onclick: () => openBlender(body, b) });
+  return b;
+}
+function blenderCard(files, extra = []) {
+  if (!files?.high) return null;
+  return el("div", { class: "card" }, el("h3", { text: "Blender" }),
+    el("p", { class: "recipe-note", text: "Ouvre le modèle dans Blender, avec son interface, pour le regarder ou le retoucher. Une retouche s'enregistre en .blend (Fichier › Enregistrer sous), puis repasse par la chaîne avec « Ouvrir un fichier 3D… »." }),
+    el("div", { class: "buttons" }, blenderButton("Ouvrir dans Blender", { paths: [files.high] }),
+      files.game ? blenderButton("Complet et version jeu côte à côte", { paths: [files.high, files.game] }) : null, ...extra));
+}
+function publishCard(body, published, name, note) {
+  return el("div", { class: "card" }, el("h3", { text: "Bibliothèque d'objets" }),
+    el("p", { class: "recipe-note", text: (published ? "Déjà dans la bibliothèque ; republier remplace la version publiée. " : "Ajoute le modèle à la bibliothèque générique, indépendante des jeux : GLB complet, version jeu, aperçu, fiche. ") + (note || "") }),
+    runForm([
+      el("label", {}, "Nom", el("input", { type: "text", name: "name", size: 18, value: name || "" })),
+      el("label", {}, "Catégorie", el("input", { type: "text", name: "category", size: 14, placeholder: "ex. mobilier" })),
+      published ? el("label", {}, el("input", { type: "checkbox", name: "replace", checked: true }), "remplacer") : null],
+      { text: published ? "Republier" : "Publier dans la bibliothèque", primary: !published },
+      f => launch({ kind: "publish", ...body, options: { name: val(f, "name"), category: val(f, "category"), replace: val(f, "replace") } })));
+}
+function reimport(m) {
+  const s = m.scale || {}, options = { name: m.name, real_size: !!s.known, replace: true };
+  if (s.basis === "hauteur au-dessus du sol") options.height = s.metres;
+  else if (s.basis === "plus grande dimension") options.longest = s.metres;
+  launch({ kind: "model", file: m.source.file, id: m.id, options });
+}
+function importedView(m) {
+  if (!m) return el("p", { class: "empty", text: "Modèle introuvable." });
+  const models = [];
+  if (m.files.game) models.push({ label: "Version jeu", url: dataUrl(m.files.game) });
+  if (m.files.high) models.push({ label: "Complet", url: dataUrl(m.files.high) });
+  const known = m.scale?.known, conv = m.conversion || {}, tx = conv.textures || {};
+  const notes = [tx.dropped?.length ? `cartes non reprises : ${tx.dropped.join(", ")}` : null,
+    tx.missing?.length ? `images introuvables : ${tx.missing.join(", ")}` : null,
+    tx.alpha_dropped?.length ? `transparence perdue : ${tx.alpha_dropped.join(", ")}` : null].filter(Boolean);
+  const godotOk = m.godot && m.godot.high_loads && m.godot.game_loads;
+  return el("div", {},
+    el("div", { class: "title-row" }, el("h2", { text: m.name || m.id }), el("code", { text: m.id }),
+      el("span", { class: "pill acc", text: "importé" }), m.published ? el("span", { class: "pill ok", text: "publié" }) : null),
+    m.godot && !godotOk ? el("p", { class: "banner crit", text: "Godot ne charge pas ce modèle : il ne peut pas être publié." }) : null,
+    el("div", { class: "grid2" },
+      el("div", {}, viewerBlock(models, m.files.preview ? dataUrl(m.files.preview) : null,
+        { measured: known, unitNote: known ? null : "échelle inconnue : réimporter avec une hauteur" })),
+      el("div", {},
+        el("div", { class: "card" }, el("h3", { text: "Modèle importé" }), el("dl", { class: "kv" },
+          el("dt", { text: "Fichier" }), el("dd", { class: "mono", text: (m.source.file || "—") + (m.source_exists ? "" : " (introuvable aujourd'hui)") }),
+          el("dt", { text: "Objets" }), el("dd", { text: `${conv.objects ?? "—"} visible(s)${conv.hidden_or_other ? ` ; ${conv.hidden_or_other} caché(s) ou sans maillage, laissé(s) de côté` : ""}` }),
+          el("dt", { text: "Taille" }), el("dd", { text: m.size ? `${fmt(m.size.x, 3)} × ${fmt(m.size.z, 3)} au sol, ${fmt(m.size.y, 3)} de haut (${m.unit === "m" ? "m" : "unités"})` : "—" }),
+          el("dt", { text: "Échelle" }), el("dd", { text: known ? (m.scale.metres ? `${m.scale.basis} = ${m.scale.metres} m` : m.scale.basis) : "inconnue" }),
+          el("dt", { text: "Triangles" }), el("dd", { text: m.triangles ? `${fmt(m.triangles.high, 0)} (complet), ${fmt(m.triangles.game, 0)} (jeu)` : "—" }),
+          el("dt", { text: "Textures" }), el("dd", { text: (tx.color?.length ? `${tx.color.length} de couleur` : "aucune image (couleurs des matériaux)") + (notes.length ? " · " + notes.join(" · ") : "") }),
+          el("dt", { text: "Collision" }), el("dd", { text: collisionText(m.collision, m.unit === "m") }),
+          el("dt", { text: "Godot" }), el("dd", { text: m.godot ? (godotOk ? "charge les deux GLB" : "REFUSE le modèle") : "—" }),
+          el("dt", { text: "Importé" }), el("dd", { text: `${m.created || "—"}${m.seconds ? ` en ${fmt(m.seconds, 0)} s` : ""}` }))),
+        blenderCard(m.files, m.source_exists ? [blenderButton("Ouvrir le fichier d'origine", { source_of: m.path }),
+          el("button", { type: "button", text: "Réimporter le fichier d'origine", title: "Après l'avoir retouché et enregistré dans Blender", onclick: () => reimport(m) })] : []),
+        godotOk ? publishCard({ path: m.path }, m.published, m.name) : null,
+        buggyCard(m.buggy, `${m.path}/export`, { path: m.path }, !known),
+        placeCard(m.location, m.buggy, { path: m.path }, m.place))));
+}
+// Place de l'objet sur la Terre (GPS des photos, OpenStreetMap, saisie) et envoi à l'éditeur de circuits.
+function placeCard(L, b, body, P) {
+  const card = el("div", { class: "card" }, el("h3", { text: "Position et éditeur de circuits" }));
+  L = L || {};
+  const has = L.lat != null;
+  const run = options => launch({ kind: "locate", ...body, options });
+  if (has) {
+    const osm = `https://www.openstreetmap.org/?mlat=${L.lat}&mlon=${L.lon}#map=19/${L.lat}/${L.lon}`;
+    card.append(el("dl", { class: "kv" },
+      el("dt", { text: "Position" }), el("dd", {}, el("span", { class: "mono", text: `${L.lat}, ${L.lon}` }), " ",
+        el("a", { href: osm, target: "_blank", rel: "noopener", text: "voir sur la carte" })),
+      el("dt", { text: "Précision" }), el("dd", { text: `±${fmt(L.uncertainty_m, 0)} m` }),
+      el("dt", { text: "D'après" }), el("dd", { text: L.source || "—" }),
+      el("dt", { text: "Cap" }), el("dd", { text: L.heading == null ? "vers la route (l'éditeur le tourne)" : `${fmt(L.heading, 0)}° depuis le nord` }),
+      el("dt", { text: "Ville" }), el("dd", { text: P?.city ? [P.commune, P.city, P.province, P.country].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ") : "pas encore cherchée" })));
+  } else {
+    card.append(el("p", { class: "recipe-note", text: "Pas de position : les photos n'ont pas de GPS, ou ce modèle n'en a pas. La saisir ci-dessous, ou poser l'objet à la main dans l'éditeur." }));
+  }
+  // Sources : GPS, candidats OpenStreetMap
+  const src = el("ul", { class: "msgs" });
+  if (L.gps) src.append(el("li", {}, `GPS des photos : ±${fmt(L.gps.uncertainty_m, 0)} m (${L.gps.distinct_fixes} position(s) distincte(s) sur ${L.gps.photos_with_gps} photo(s)) `,
+    L.pick !== "gps" ? el("button", { type: "button", text: "Prendre celle-ci", disabled: busy(), onclick: () => run({ pick: "gps" }) }) : el("b", { text: "retenue" })));
+  for (const c of (L.osm?.candidates || [])) src.append(el("li", {}, `OpenStreetMap ${c.element} : ${c.what}${c.name ? ` « ${c.name} »` : ""}, à ${fmt(c.distance_m, 0)} m `,
+    L.pick === "osm" && L.osm.chosen === c.element ? el("b", { text: "retenue" })
+      : el("button", { type: "button", text: "Prendre celle-ci", disabled: busy(), onclick: () => run({ pick: c.element }) })));
+  if (L.osm && !L.osm.candidates?.length) src.append(el("li", { text: `OpenStreetMap : rien qui puisse être l'objet dans un rayon de ${fmt(L.osm.radius_m, 0)} m` }));
+  if (src.children.length) card.append(src);
+  if (L.gps || has) card.append(el("div", { class: "buttons" }, el("button", { type: "button", disabled: busy(),
+    text: L.osm ? "Chercher à nouveau dans OpenStreetMap" : "Recaler sur OpenStreetMap",
+    title: "Cherche autour de la position un rond-point, monument, statue, œuvre ou fontaine (requête au service public Overpass)",
+    onclick: () => run({ osm: true }) }),
+    has ? el("button", { type: "button", disabled: busy(), text: P?.city ? "Chercher à nouveau la ville" : "Chercher la ville",
+      title: "Pays, province, ville, commune d'après les limites administratives d'OpenStreetMap (environ 40 s)", onclick: () => run({ place: true }) }) : null),
+    el("p", { class: "recipe-note", text: "Le recalage donne aussi son nom à l'objet quand OpenStreetMap le connaît (le nom d'avant est gardé dans la fiche), et cherche la ville. À ne faire que pour un objet fixe : un véhicule prendrait le nom d'un monument voisin." }));
+  card.append(runForm([
+    el("label", {}, "Latitude", el("input", { type: "number", name: "lat", step: "any", min: "-90", max: "90", size: 10 })),
+    el("label", {}, "Longitude", el("input", { type: "number", name: "lon", step: "any", min: "-180", max: "180", size: 10 })),
+    el("label", { title: "Où regarde la face avant de l'objet, en degrés depuis le nord ; vide : inchangé" }, "Cap",
+      el("input", { type: "number", name: "heading", step: "1", min: "0", max: "359", size: 4 }), "°"),
+    el("label", {}, el("input", { type: "checkbox", name: "road" }), "cap : vers la route")],
+    { text: "Enregistrer la position" },
+    f => run({ lat: val(f, "lat"), lon: val(f, "lon"), heading: val(f, "road") ? "route" : val(f, "heading") })));
+  // Envoi
+  if (!b) {
+    card.append(el("p", { class: "recipe-note", text: "Pour l'envoyer à l'éditeur de circuits, faire d'abord la recette 3D Buggy." }));
+    return card;
+  }
+  card.append(el("p", { class: "recipe-note", text: "« Envoyer » dépose la recette, la position et les images dans la boîte de dépôt de l'éditeur de circuits, sur cet ordinateur. Comme monument, l'éditeur le pose de lui-même sur tout circuit qui passe à moins de 150 m ; sinon, la recette entre seule dans sa bibliothèque." }),
+    runForm([el("label", {}, el("input", { type: "checkbox", name: "monument", checked: has, disabled: !has }), "monument fixe, à poser à sa place")],
+      { text: "Envoyer à l'éditeur de circuits", primary: true },
+      f => launch({ kind: "send", ...body, options: { no_landmark: !val(f, "monument") } })));
+  if (has) {
+    const line = `{ id: '${b.kind.replace(/_/g, "-")}', kind: '${b.kind}', lat: ${L.lat}, lon: ${L.lon}, heading: ${L.heading == null ? "null" : L.heading}, size: 1${L.gps?.first_photo ? `, photo: '${L.gps.first_photo}'` : ""}${L.source_kind === "osm" && L.osm?.chosen ? `, osm: '${L.osm.chosen}'` : ""}, added: '${new Date().toISOString().slice(0, 10)}' }`;
+    const copy = el("button", { type: "button", text: "Copier la ligne pour landmarks.js", onclick: async () => {
+      try { await navigator.clipboard.writeText(line); copy.textContent = "Ligne copiée"; } catch (e) { toast("Copie impossible : " + e.message); }
+    } });
+    card.append(el("details", {}, el("summary", { class: "recipe-note", text: "Sans la boîte de dépôt : la ligne de landmarks.js" }),
+      el("pre", { class: "mono", style: "white-space:pre-wrap;font-size:12px;margin:8px 0", text: line }), el("div", { class: "buttons" }, copy)));
+  }
+  return card;
+}
+
+async function mountDisk() {
+  try { const r = await api("/api/mount", {}); toast(r.mounted ? "Disque de données monté." : r.message); await refreshLists(); renderDetail(); }
+  catch (e) { toast("Montage impossible : " + e.message); }
 }
 
 function openPhoto(id, p) {
@@ -781,6 +1363,8 @@ function openPhoto(id, p) {
 function toast(text) { alert(text); }
 
 async function launch(body, onEnd) {
+  // Un calcul peut durer une heure : la fin est annoncée par une notification du bureau, si on l'accepte.
+  if ("Notification" in window && Notification.permission === "default") Notification.requestPermission().catch(() => {});
   try {
     const { job } = await api("/api/jobs", body);
     S.job = job; S.logN = job.n; S.logOffset = 0; S.onJobEnd = onEnd || null;
@@ -797,6 +1381,8 @@ function renderJob() {
   const j = S.job, box = $("#job-state");
   box.replaceChildren();
   $("#btn-stop").classList.toggle("hidden", !(j && j.status === "running"));
+  document.title = j?.status === "running" ? `⏳ ${j.label} · Chantrea 3D Factory`
+    : j && S.unseen ? `${j.status === "ok" ? "✓" : "✗"} ${j.label} · Chantrea 3D Factory` : "Chantrea 3D Factory";
   if (!j) { box.append(el("span", { class: "muted", text: "Aucun calcul en cours." })); return; }
   const states = { running: "en cours", ok: "terminé", failed: "échec", stopped: "arrêté" };
   const cls = { running: "acc", ok: "ok", failed: "crit", stopped: "warn" }[j.status];
@@ -828,10 +1414,17 @@ async function pollLog() {
   logTimer = setTimeout(pollLog, 1000);
 }
 
+addEventListener("focus", () => { if (S.unseen) { S.unseen = false; renderJob(); } });
 async function jobEnded(job) {
+  if (!document.hasFocus()) {
+    S.unseen = true; renderJob();
+    if ("Notification" in window && Notification.permission === "granted")
+      new Notification("Chantrea 3D Factory", { body: `${job.label} : ${{ ok: "terminé", failed: "échec", stopped: "arrêté" }[job.status] || job.status}` });
+  }
   await refreshLists();
   if (job.kind === "generate" && job.status === "ok") { S.tab = "generated"; setTab("generated"); select("g:" + "workspace/generatif/" + job.target); }
   else if (job.kind === "import" && job.status === "ok" && job.target) { setTab("objects"); select("o:" + job.target); }
+  else if (job.kind === "model" && job.status === "ok" && job.target) { setTab("imported"); select("i:" + job.target); }
   else renderDetail();
   const next = S.onJobEnd; S.onJobEnd = null;
   if (next && job.status === "ok") next(job);
@@ -841,6 +1434,9 @@ async function pollState() {
   try {
     const r = await api("/api/state");
     S.machine = r.machine; S.dataRoot = r.machine.data_root;
+    const changed = JSON.stringify(r.history?.map(h => h.n)) !== JSON.stringify(S.history?.map(h => h.n));
+    S.history = r.history || [];
+    if (changed && !S.selected) renderDetail();
     chips(r.machine);
     if (r.job && (!S.job || r.job.n !== S.job.n)) {
       // calcul en cours retrouvé après un rechargement de la page
@@ -889,7 +1485,7 @@ function fileBrowser(root, { accept, max, onChange }) {
           } else chosen.delete(full);
           onChange(chosen);
         });
-        list.append(el("li", {}, cb, e.type === "photo" ? el("img", { src: fileThumb(full), alt: "", loading: "lazy" }) : el("span", { text: "🎞", "aria-hidden": "true" }),
+        list.append(el("li", {}, cb, e.type === "photo" ? el("img", { src: fileThumb(full), alt: "", loading: "lazy" }) : el("span", { text: { video: "🎞", zip: "🗜", model: "🧊" }[e.type] || "·", "aria-hidden": "true" }),
           el("span", { class: "nm", text: e.name, onclick: () => cb.click() }), el("span", { class: "sz", text: bytes(e.bytes) })));
       }
     }
@@ -899,17 +1495,268 @@ function fileBrowser(root, { accept, max, onChange }) {
   return { go, chosen, reset() { chosen.clear(); onChange(chosen); } };
 }
 
+/* Mesure sur photo : rapport entre un objet de taille connue et l'objet, sur la même photo */
+const M = { id: null, segs: { ref: [], obj: [] }, list: [], photo: null, onUse: null, drag: null,
+  o: null, src: null, loc: null, r3: null, r3key: null, r3timer: null };
+const mDlg = $("#dlg-measure"), mImg = $("#m-img"), mCv = $("#m-cv");
+const mBr = fileBrowser($("#br-measure"), { accept: ["photo"], onChange: ch => {
+  const p = [...ch.keys()].at(-1);
+  if (p) { M.src = { path: p }; mLoad(fileThumb(p, 1600), p.split("/").pop()); }
+} });
+const mSeg = () => mDlg.querySelector("input[name=m-seg]:checked").value;
+const mLen = s => s.length === 2 ? Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]) : null;
+function mRefs() {
+  const out = [];
+  for (const o of S.library.objects) if (o.scale_known && o.size) {
+    out.push({ label: `${o.name || o.id} : hauteur totale ${fmt(o.size.y, 3)} m`, m: o.size.y, kind: "height" });
+    out.push({ label: `${o.name || o.id} : longueur ${fmt(Math.max(o.size.x, o.size.z), 3)} m`, m: Math.max(o.size.x, o.size.z), kind: "ground" });
+  }
+  out.push({ label: "Autre longueur connue…", m: null });
+  return out;
+}
+function mRefValue() {
+  const r = mRefs()[Number($("#m-ref").value)];
+  return r?.m ?? (Number($("#m-ref-own").value) || null);
+}
+function mLoad(url, label) {
+  M.photo = label; M.segs = { ref: [], obj: [] }; M.loc = null; M.r3 = null; M.r3key = null;
+  m3dState();
+  mDlg.querySelector("input[name=m-seg][value=ref]").checked = true;
+  $("#m-empty").textContent = "Chargement…"; $("#m-empty").classList.remove("hidden");
+  mImg.onload = () => { $("#m-empty").classList.add("hidden"); mFit(); };
+  mImg.src = url;
+}
+function mFit() {
+  if (!mImg.naturalWidth) return;
+  const dpr = devicePixelRatio || 1;
+  mCv.style.left = mImg.offsetLeft + "px"; mCv.style.top = mImg.offsetTop + "px";
+  mCv.style.width = mImg.clientWidth + "px"; mCv.style.height = mImg.clientHeight + "px";
+  mCv.width = Math.round(mImg.clientWidth * dpr); mCv.height = Math.round(mImg.clientHeight * dpr);
+  mDraw();
+}
+new ResizeObserver(mFit).observe(mImg);
+function mDraw() {
+  const g = mCv.getContext("2d"), k = mCv.width / (mImg.naturalWidth || 1), dpr = devicePixelRatio || 1;
+  g.clearRect(0, 0, mCv.width, mCv.height);
+  for (const [key, color, label] of [["ref", "#0a8f9a", "référence"], ["obj", "#e8590c", "objet"]]) {
+    const s = M.segs[key];
+    g.strokeStyle = color; g.fillStyle = color; g.lineWidth = 2.5 * dpr;
+    if (s.length === 2) { g.beginPath(); g.moveTo(s[0][0] * k, s[0][1] * k); g.lineTo(s[1][0] * k, s[1][1] * k); g.stroke(); }
+    for (const p of s) {
+      g.beginPath(); g.arc(p[0] * k, p[1] * k, 5 * dpr, 0, 7); g.fill();
+      g.beginPath(); g.moveTo(p[0] * k - 12 * dpr, p[1] * k); g.lineTo(p[0] * k + 12 * dpr, p[1] * k); g.stroke();
+    }
+    if (s.length) {
+      g.font = `${12 * dpr}px system-ui`; g.lineWidth = 3 * dpr; g.strokeStyle = "rgba(255,255,255,.85)";
+      g.strokeText(label, s[0][0] * k + 9 * dpr, s[0][1] * k - 8 * dpr); g.fillText(label, s[0][0] * k + 9 * dpr, s[0][1] * k - 8 * dpr);
+    }
+  }
+  mResult();
+}
+// Photo située dans la reconstruction : la référence seule suffit, mesurée dans le modèle sans perspective.
+function m3dState() {
+  const why = M.o?.situate, on = !!M.loc?.ok;
+  $("#m-3d").classList.toggle("on", on);
+  $("#m-situate").disabled = !!why || !M.src || on;
+  $("#m-kind-wrap").classList.toggle("hidden", !on);
+  $("#m-3d-state").textContent = why ? `Mesure sans perspective impossible : ${why}.`
+    : on ? `Photo située : ${M.loc.inliers} points communs, écart ${fmt(M.loc.reprojection_px_median, 1)} px. Cliquer la référence seule : ${$("#m-kind").value === "height" ? "son pied au sol, puis son sommet" : "deux points au sol"}. L'objet n'a pas besoin d'être cliqué.`
+    : M.loc ? `Photo non située : ${M.loc.reason}`
+    : "Sans erreur de perspective : la photo est d'abord située dans le modèle ; la référence peut alors être n'importe où sur le sol, devant ou derrière l'objet.";
+  const r = mRefs()[Number($("#m-ref").value)];
+  if (on && r?.kind) $("#m-kind").value = r.kind;
+}
+$("#m-kind").addEventListener("change", () => { M.r3 = null; M.r3key = null; m3dState(); mResult(); });
+$("#m-situate").onclick = async () => {
+  const b = $("#m-situate"); b.disabled = true; b.textContent = "Recherche des points communs…";
+  try { M.loc = await api("/api/situate", { id: M.id, ...M.src }); }
+  catch (e) { M.loc = { ok: false, reason: e.message }; }
+  b.textContent = "Situer la photo dans le modèle";
+  M.segs = { ref: [], obj: [] }; mDlg.querySelector("input[name=m-seg][value=ref]").checked = true;
+  m3dState(); mDraw();
+};
+function m3dResult() {
+  const s = M.segs.ref, rm = mRefValue();
+  if (s.length < 2) return { msg: $("#m-kind").value === "height" ? "Cliquer le pied de la référence, au sol, puis son sommet." : "Cliquer deux points de la référence, au sol." };
+  if (!rm) return { msg: "Donner la longueur réelle de la référence." };
+  const pts = s.map(p => [p[0] / mImg.naturalWidth, p[1] / mImg.naturalHeight]), kind = $("#m-kind").value;
+  const key = JSON.stringify([pts, kind]);
+  if (M.r3key !== key) {
+    M.r3key = key; M.r3 = null; clearTimeout(M.r3timer);
+    M.r3timer = setTimeout(async () => {
+      try { const r = await api("/api/measure-situated", { id: M.id, ...M.src, kind, points: pts }); if (M.r3key === key) M.r3 = r; }
+      catch (e) { if (M.r3key === key) M.r3 = { error: e.message }; }
+      mResult();
+    }, 150);
+    return { msg: "Calcul…" };
+  }
+  if (!M.r3) return { msg: "Calcul…" };
+  if (M.r3.error) return { msg: M.r3.error };
+  return { value: rm * M.r3.top / M.r3.size, size: M.r3.size, top: M.r3.top, kind };
+}
+function mResult() {
+  if (M.loc?.ok) {
+    const r = m3dResult();
+    $("#m-result").replaceChildren(r.value == null ? el("span", { class: "muted", text: r.msg })
+      : el("span", {}, `référence : ${fmt(r.size, 3)} dans le modèle, qui mesure ${fmt(r.top, 3)} au-dessus du sol → hauteur ≈ `, el("b", { text: `${fmt(r.value, 3)} m` }), " (sans perspective)"));
+    $("#m-add").disabled = r.value == null;
+    M.r3last = r;
+    return r.value ?? null;
+  }
+  const lr = mLen(M.segs.ref), lo = mLen(M.segs.obj), rm = mRefValue();
+  const ok = lr && lo && rm && lr > 3;
+  $("#m-result").replaceChildren(ok
+    ? el("span", {}, `référence ${fmt(lr, 0)} px, objet ${fmt(lo, 0)} px → ${$("#m-what").value} ≈ `, el("b", { text: `${fmt(rm * lo / lr, 3)} m` }))
+    : el("span", { class: "muted", text: !M.photo ? "Choisir une photo." : !lr ? "Cliquer les deux extrémités de la référence." : !lo ? "Cliquer les deux extrémités de l'objet." : "Donner la longueur réelle de la référence." }));
+  $("#m-add").disabled = !ok;
+  return ok ? rm * lo / lr : null;
+}
+function mList() {
+  const situated = M.list.some(m => m.situated);
+  const what = situated ? "hauteur" : $("#m-what").value;
+  const counts = m => m.how === "photo" && m.what === what && (!situated || m.situated);
+  $("#m-list").replaceChildren(...M.list.map((m, i) => el("li", { class: counts(m) || m.how === "3d" ? "" : "muted" },
+    `${fmt(m.result_m, 3)} m · ${m.how === "3d" ? "règle 3D" : m.photo || "photo"}${m.what && m.how !== "3d" ? ` (${m.what}${m.situated ? ", sans perspective" : ""})` : ""}`,
+    el("button", { type: "button", class: "link", text: "retirer", onclick: () => { M.list.splice(i, 1); mList(); } }))));
+  const vals = M.list.filter(counts).map(m => m.result_m);
+  M.meanWhat = what;
+  const mean = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+  $("#m-mean").textContent = !vals.length ? "" : vals.length === 1 ? `Une mesure : ${fmt(mean, 3)} m (en faire 2 ou 3 autres)`
+    : `Moyenne de ${vals.length} mesures : ${fmt(mean, 3)} m (de ${fmt(Math.min(...vals), 3)} à ${fmt(Math.max(...vals), 3)}, ±${fmt(50 * (Math.max(...vals) - Math.min(...vals)) / mean, 1)} %)`;
+  $("#m-use").disabled = mean == null || !M.onUse;
+  M.mean = mean;
+}
+function mPoint(e) {
+  const r = mCv.getBoundingClientRect();
+  return [(e.clientX - r.left) * mImg.naturalWidth / r.width, (e.clientY - r.top) * mImg.naturalHeight / r.height, r.width / mImg.naturalWidth];
+}
+mCv.addEventListener("pointerdown", e => {
+  if (e.button !== 0 || !mImg.naturalWidth) return;
+  const [x, y, k] = mPoint(e);
+  for (const key of ["ref", "obj"]) M.segs[key].forEach((p, i) => { if (!M.drag && Math.hypot(p[0] - x, p[1] - y) * k < 10) M.drag = { key, i }; });
+  if (!M.drag) {
+    const key = mSeg(), s = M.segs[key];
+    if (s.length >= 2) s.length = 0;
+    s.push([x, y]);
+    if (s.length === 2 && key === "ref" && M.segs.obj.length < 2 && !M.loc?.ok) mDlg.querySelector("input[name=m-seg][value=obj]").checked = true;
+  }
+  mCv.setPointerCapture(e.pointerId);
+  mDraw();
+});
+mCv.addEventListener("pointermove", e => {
+  if (!M.drag) return;
+  const [x, y] = mPoint(e); M.segs[M.drag.key][M.drag.i] = [x, y]; mDraw();
+});
+mCv.addEventListener("pointerup", () => { M.drag = null; });
+mCv.addEventListener("contextmenu", e => { e.preventDefault(); M.segs[mSeg()] = []; mDraw(); });
+$("#m-ref").addEventListener("change", () => { $("#m-ref-own-wrap").classList.toggle("hidden", mRefs()[Number($("#m-ref").value)]?.m != null); M.r3key = null; m3dState(); mResult(); });
+$("#m-ref-own").addEventListener("input", mResult);
+$("#m-what").addEventListener("change", () => { mResult(); mList(); });
+$("#m-photo").addEventListener("change", () => { const n = $("#m-photo").value; if (n) { M.src = { photo: n }; mLoad(thumbUrl(M.id, n, 1600), n); } });
+$("#m-add").onclick = () => {
+  const res = mResult(); if (res == null) return;
+  const ref = mRefs()[Number($("#m-ref").value)];
+  if (M.loc?.ok) {
+    const r = M.r3last;
+    M.list.push({ how: "photo", situated: true, photo: M.photo, what: "hauteur", ref_label: ref?.m != null ? ref.label : "longueur saisie",
+      ref_m: mRefValue(), ref_kind: r.kind, ref_model: Number(r.size.toFixed(5)), top_model: Number(r.top.toFixed(5)),
+      result_m: Number(res.toFixed(4)), at: new Date().toISOString().slice(0, 19) });
+    M.segs = { ref: [], obj: [] }; M.r3key = null; mDraw(); mList();
+    return;
+  }
+  M.list.push({ how: "photo", photo: M.photo, what: $("#m-what").value, ref_label: ref?.m != null ? ref.label : "longueur saisie",
+    ref_m: mRefValue(), ref_px: Number(mLen(M.segs.ref).toFixed(1)), obj_px: Number(mLen(M.segs.obj).toFixed(1)),
+    result_m: Number(res.toFixed(4)), at: new Date().toISOString().slice(0, 19) });
+  M.segs = { ref: [], obj: [] }; mDlg.querySelector("input[name=m-seg][value=ref]").checked = true;
+  mDraw(); mList();
+};
+async function mSave() {
+  try { await api("/api/measures", { id: M.id, measures: M.list }); return true; }
+  catch (e) { toast("Mesures non enregistrées : " + e.message); return false; }
+}
+$("#m-save").onclick = async () => { if (await mSave()) toast(`${M.list.length} mesure(s) enregistrée(s).`); };
+$("#m-use").onclick = async () => {
+  if (M.mean == null) return;
+  await mSave();
+  mDlg.close();
+  M.onUse(Number(M.mean.toFixed(4)), M.meanWhat || $("#m-what").value);
+};
+function openMeasure(o, id, onUse) {
+  M.id = id; M.onUse = onUse; M.list = [...(o.measures || [])]; M.photo = null; M.segs = { ref: [], obj: [] };
+  M.o = o; M.src = null; M.loc = null; M.r3 = null; M.r3key = null;
+  mImg.removeAttribute("src"); $("#m-empty").textContent = "Choisir une photo à droite."; $("#m-empty").classList.remove("hidden");
+  const g = mCv.getContext("2d"); g.clearRect(0, 0, mCv.width, mCv.height);
+  $("#m-photo").replaceChildren(el("option", { value: "", text: "— photo de l'objet —" }),
+    ...[...o.photos].reverse().map(p => el("option", { value: p.name, text: p.name + (p.taken ? ` · ${p.taken.slice(11, 19)}` : "") })));
+  const refs = mRefs();
+  $("#m-ref").replaceChildren(...refs.map((r, i) => el("option", { value: String(i), text: r.label })));
+  $("#m-ref-own-wrap").classList.toggle("hidden", refs[0].m != null);
+  mList(); m3dState(); mResult();
+  mDlg.showModal();
+  mBr.go(localStorage.getItem("chantrea.lastdir") || "");
+}
+
+/* Image d'une vidéo */
+const F = { video: null, info: null, t: 0, timer: null };
+const frDlg = $("#dlg-frame");
+const frBr = fileBrowser($("#br-frame"), { accept: ["video"], onChange: async ch => {
+  const p = [...ch.keys()].at(-1);
+  if (!p) return;
+  localStorage.setItem("chantrea.videodir", p.replace(/\/[^/]+$/, ""));
+  try {
+    F.info = await api(`/api/video?path=${encodeURIComponent(p)}`); F.video = F.info.path;
+  } catch (e) { $("#fr-info").textContent = e.message; return; }
+  const i = F.info;
+  $("#fr-info").textContent = `${i.name} · ${fmtT(i.duration_s)} · ${i.width}×${i.height} · ${fmt(i.fps, 2)} i/s`
+    + (i.gopro ? ` · GoPro ${i.camera || ""} : objectif redressable` : " · pas de polynôme d'objectif : image telle quelle")
+    + (i.proxy ? ` · aperçu par ${i.proxy}` : "");
+  $("#fr-range").max = String(Math.max(0, i.duration_s - 0.05));
+  $("#fr-controls").classList.remove("hidden");
+  $("#fr-undistort").disabled = !i.gopro; $("#fr-undistort").checked = i.gopro;
+  frSeek(Math.min(F.t, i.duration_s / 2) || i.duration_s / 2);
+  $("#fr-go").disabled = false;
+} });
+const fmtT = s => `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0").replace(".", ",")}`;
+function frSeek(t) {
+  if (!F.info) return;
+  F.t = Math.max(0, Math.min(F.info.duration_s - 0.05, t));
+  $("#fr-range").value = String(F.t); $("#fr-t").textContent = fmtT(F.t);
+  clearTimeout(F.timer);
+  F.timer = setTimeout(() => {
+    $("#fr-img").src = `/thumb/video?path=${encodeURIComponent(F.video)}&at=${F.t.toFixed(1)}&side=960&t=${encodeURIComponent(TOKEN)}`;
+  }, 200);
+}
+$("#fr-range").addEventListener("input", e => frSeek(Number(e.target.value)));
+for (const b of frDlg.querySelectorAll("[data-step]")) b.addEventListener("click", () => frSeek(F.t + Number(b.dataset.step)));
+$("#fr-go").onclick = async () => {
+  const go = $("#fr-go"); go.disabled = true; go.textContent = "Extraction…";
+  try {
+    const r = await api("/api/frame", { path: F.video, t: F.t, undistort: $("#fr-undistort").checked });
+    const genIt = el("button", { type: "button", class: "primary", text: "Générer un modèle depuis cette image…", onclick: () => {
+      frDlg.close(); openGen([r.path]); } });
+    $("#fr-out").prepend(el("div", { class: "fr-out" }, el("img", { src: fileThumb(r.path, 440), alt: "" }),
+      el("div", {}, el("div", { text: r.rel }), el("div", { class: "muted", text: r.undistorted ? `redressée : champ horizontal ${fmt(r.undistorted.horizontal_fov_deg, 0)}°` : (r.note || "telle quelle") }),
+        el("div", { class: "buttons", style: "margin-top:6px" }, genIt))));
+  } catch (e) { toast("Image non tirée : " + e.message); }
+  go.disabled = false; go.textContent = "Tirer cette image";
+};
+$("#btn-frame").onclick = () => {
+  $("#fr-out").replaceChildren();
+  frDlg.showModal();
+  frBr.go(localStorage.getItem("chantrea.videodir") || localStorage.getItem("chantrea.lastdir") || "");
+};
+
 /* Nouvel objet */
 const newDlg = $("#dlg-new");
-const newBr = fileBrowser($("#br-new"), { accept: ["dir", "photo", "video"], onChange: updateNew });
+const newBr = fileBrowser($("#br-new"), { accept: ["dir", "photo", "video", "zip"], onChange: updateNew });
 function updateNew(chosen) {
   const items = [...chosen.entries()];
   const p = $("#new-chosen");
-  if (!items.length) p.textContent = "Rien de choisi : cocher des photos ou une vidéo, ou prendre un dossier entier.";
+  if (!items.length) p.textContent = "Rien de choisi : cocher des photos, une vidéo ou une archive .zip, ou prendre un dossier entier.";
   else {
-    const dirs = items.filter(([, t]) => t === "dir"), vids = items.filter(([, t]) => t === "video"), photos = items.filter(([, t]) => t === "photo");
+    const dirs = items.filter(([, t]) => t === "dir"), vids = items.filter(([, t]) => t === "video" || t === "zip"), photos = items.filter(([, t]) => t === "photo");
     p.textContent = "Choisi : " + [dirs.length ? `le dossier ${dirs[0][0]}` : null, photos.length ? `${photos.length} photo(s)` : null,
-      vids.length ? `${vids.length} vidéo(s)` : null].filter(Boolean).join(", ");
+      vids.length ? `${vids.length} vidéo(s) ou archive(s) zip` : null].filter(Boolean).join(", ");
     const first = items[0][0].split("/").filter(Boolean);
     const guess = dirs.length ? first.at(-1) : vids.length ? first.at(-1).replace(/\.[^.]+$/, "") : first.at(-2);
     if (!$("#new-id").dataset.touched) $("#new-id").value = slug(guess || "");
@@ -930,7 +1777,7 @@ newDlg.addEventListener("close", () => {
   const analyzeAfter = $("#new-analyze").checked;
   const first = sources[0];
   localStorage.setItem("chantrea.lastdir", newBr.chosen.get(first) === "dir" ? first.replace(/\/[^/]+\/?$/, "") : first.replace(/\/[^/]+$/, ""));
-  launch({ kind: "import", id, sources, options: { frames: $("#new-frames").value } },
+  launch({ kind: "import", id, sources, options: { frames: $("#new-frames").value, crop_bottom: $("#new-crop").checked ? 0.4 : null } },
     analyzeAfter ? () => launch({ kind: "analyze", id }) : null);
 });
 
@@ -947,10 +1794,14 @@ function updateGen(chosen) {
   $("#gen-go").disabled = !items.length || heic || !$("#gen-name").value || !S.machine?.generative_env;
 }
 $("#gen-name").addEventListener("input", e => { e.target.dataset.touched = "1"; updateGen(genBr.chosen); });
-$("#btn-gen").onclick = async () => {
+$("#btn-gen").onclick = () => openGen([]);
+// Ouvre « Générer » ; `chosen` : photos déjà choisies (une image tirée d'une vidéo, par exemple).
+async function openGen(chosen) {
   delete $("#gen-name").dataset.touched; genBr.reset();
+  for (const p of chosen) genBr.chosen.set(p, "photo");
+  if (chosen.length) updateGen(genBr.chosen);
   genDlg.showModal();
-  await genBr.go(localStorage.getItem("chantrea.genlastdir") || "");
+  await genBr.go(chosen.length ? chosen[0].replace(/\/[^/]+$/, "") : localStorage.getItem("chantrea.genlastdir") || "");
 };
 genDlg.addEventListener("close", () => {
   if (genDlg.returnValue !== "go") return;
@@ -958,6 +1809,31 @@ genDlg.addEventListener("close", () => {
   localStorage.setItem("chantrea.genlastdir", photos[0].replace(/\/[^/]+$/, ""));
   launch({ kind: "generate", name: slug($("#gen-name").value), photos,
     options: { engine: $("#gen-engine").value, angle2: photos.length === 2 ? $("#gen-angle").value : null } });
+});
+
+/* Fichier 3D */
+const modelDlg = $("#dlg-model");
+const modelBr = fileBrowser($("#br-model"), { accept: ["model"], max: 1, onChange: updateModel });
+function updateModel(chosen) {
+  const items = [...chosen.keys()];
+  $("#model-chosen").textContent = items.length ? "Choisi : " + items[0] : "Cocher un fichier .blend, .glb, .gltf, .obj, .fbx, .ply, .stl ou .usd.";
+  if (!$("#model-id").dataset.touched) $("#model-id").value = items.length ? slug(items[0].split("/").pop().replace(/\.[^.]+$/, "")) : "";
+  const id = $("#model-id").value;
+  $("#model-hint").textContent = S.imported.some(m => m.id === id) ? "Ce nom existe : le modèle importé sous ce nom sera remplacé." : "";
+  $("#model-go").disabled = !items.length || !id;
+}
+$("#model-id").addEventListener("input", e => { e.target.dataset.touched = "1"; updateModel(modelBr.chosen); });
+$("#btn-model").onclick = async () => {
+  delete $("#model-id").dataset.touched; $("#model-name").value = ""; $("#model-height").value = ""; modelBr.reset();
+  modelDlg.showModal();
+  await modelBr.go(localStorage.getItem("chantrea.modellastdir") || "");
+};
+modelDlg.addEventListener("close", () => {
+  if (modelDlg.returnValue !== "go") return;
+  const file = [...modelBr.chosen.keys()][0], id = slug($("#model-id").value);
+  localStorage.setItem("chantrea.modellastdir", file.replace(/\/[^/]+$/, ""));
+  launch({ kind: "model", file, id, options: { name: $("#model-name").value, real_size: $("#model-real").checked,
+    height: $("#model-height").value, replace: S.imported.some(m => m.id === id) } });
 });
 
 /* ------------------------------------------------------------------ divers */
@@ -981,7 +1857,7 @@ $("#btn-stop").onclick = async () => {
   pollState();
   try { await refreshLists(); } catch (e) { $("#detail").replaceChildren(el("p", { class: "banner crit", text: e.message })); return; }
   const key = decodeURIComponent(location.hash.slice(1));
-  if (key) { setTab({ o: "objects", g: "generated", l: "library" }[key[0]] || "objects"); select(key); }
+  if (key) { setTab({ o: "objects", g: "generated", i: "imported", l: "library" }[key[0]] || "objects"); select(key); }
   else renderDetail();
 })();
 </script>

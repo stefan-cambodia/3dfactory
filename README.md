@@ -10,6 +10,7 @@ Au 2026-12-04 : la commande `chantrea-3d` enchaîne import, analyse des photos, 
 ./chantrea-3d doctor                                  # outils, disques, mémoire, alimentation
 ./chantrea-3d import ~/photos/objet001                # copie les photos ; les originaux ne sont pas touchés
 ./chantrea-3d import ~/videos/tour.mp4 --frames 80    # ou un tour filmé : garde les 80 images les plus nettes
+./chantrea-3d import ~/Téléchargements/lot.zip        # ou une archive .zip de photos
 ./chantrea-3d analyze objet001                        # flou, exposition, doublons, cohérence du lot
 ./chantrea-3d reconstruct objet001                    # alignement, maillage, détourage du sol, texture
 ./chantrea-3d reconstruct objet001 --align-only       # seulement dire quelles photos se raccordent
@@ -17,6 +18,13 @@ Au 2026-12-04 : la commande `chantrea-3d` enchaîne import, analyse des photos, 
 ./chantrea-3d export objet001 --name "Lampe bleue"    # contrôle Godot et metadata.json
 ./chantrea-3d publish objet001 --category mobilier    # ajout à la bibliothèque et au catalogue
 ./chantrea-3d run ~/photos/objet001 --height 0.35     # tout d'un coup, jusqu'à l'export
+./chantrea-3d model ~/blender/fontaine.blend          # un modèle déjà fait (.blend .glb .gltf .obj .fbx .ply .stl .usd)
+./chantrea-3d publish workspace/importes/fontaine     # publier un modèle importé ou généré, par son dossier
+./chantrea-3d recipe scooter                          # recette de pièces simples pour 3D Buggy
+./chantrea-3d locate rdpoint --osm                   # position : GPS des photos, recalée sur OpenStreetMap
+./chantrea-3d send scooter                            # recette et position vers l'éditeur de circuits (boîte de dépôt)
+./chantrea-3d frame GX010043.MP4 --at 246.7           # une image 4K d'une vidéo, redressée si GoPro
+./chantrea-3d situate rdpoint photo_scooter.heic      # situer une photo dans la reconstruction (mesure sans perspective)
 ./chantrea-3d status                                  # où en est chaque objet
 ```
 
@@ -28,7 +36,21 @@ Au 2026-12-04 : la commande `chantrea-3d` enchaîne import, analyse des photos, 
 ./chantrea-3d-gui --install # ajoute « Chantrea 3D Factory » au menu des applications (--uninstall pour le retirer)
 ```
 
-La même chaîne, à la souris : choisir des photos ou une vidéo dans un sélecteur de fichiers, voir chaque photo avec son flou et son groupe d'alignement, lancer les étapes une à une avec leurs options, suivre la sortie du calcul en direct et l'arrêter, tourner autour du modèle obtenu en 3D. Elle montre aussi les modèles générés par IA (marqués « non mesuré ») et la bibliothèque. Une barre en haut affiche l'espace disque, la mémoire disponible et la batterie.
+La même chaîne, à la souris : choisir des photos ou une vidéo dans un sélecteur de fichiers, voir chaque photo avec son flou et son groupe d'alignement, lancer les étapes une à une avec leurs options, suivre la sortie du calcul en direct et l'arrêter, tourner autour du modèle obtenu en 3D. Elle montre aussi les modèles générés par IA (marqués « non mesuré »), les modèles importés et la bibliothèque.
+
+Elle fait toute la chaîne sans terminal :
+- **entrées** : des photos, une vidéo ou une archive .zip (« Nouvel objet… ») ; une ou deux photos pour l'IA (« Générer… ») ; un fichier 3D déjà fait, Blender ou autre (« Ouvrir un fichier 3D… ») ;
+- **sorties** : « Ouvrir dans Blender » sur chaque modèle fini, y compris dans la bibliothèque ; « Publier dans la bibliothèque » pour tout modèle que Godot charge ; « Recette pour 3D Buggy ». Pour Cambodia Rally, l'adaptateur reste à écrire ;
+- **aller-retour avec Blender** : ouvrir le fichier d'origine d'un modèle importé, le retoucher, l'enregistrer, puis « Réimporter le fichier d'origine » ;
+- **position sur la Terre** : tirée du GPS des photos d'origine (une seule position par objet, à 5 à 16 m près avec un téléphone), recalée à la demande sur OpenStreetMap (centre d'un rond-point, monument, statue, œuvre, fontaine), ou saisie ; elle suit le modèle dans la bibliothèque, pour tout jeu ou projet ;
+- **vidéos GoPro** : l'objectif « Wide » est redressé d'après le polynôme enregistré dans chaque vidéo, dans « Image d'une vidéo… » comme à l'import d'un tour filmé, et le bas de l'image (guidon, mains) peut être coupé pour une caméra portée sur la poitrine ;
+- **mesurer sans perspective** : une photo isolée est située dans la reconstruction ; il suffit d'y cliquer le pied et le sommet d'un objet de taille connue, posé n'importe où sur le sol, pour connaître l'échelle ;
+- **mesurer** : règle dans la vue 3D, ou mesure sur une photo d'après un objet de taille connue (le scooter du catalogue), avec la moyenne de plusieurs mesures, pour donner l'échelle à la finition ; voir `docs/GUIDE_PRISE_DE_VUE.md` ;
+- **accueil** : ce qui reste à faire par objet, derniers calculs avec leur durée et leur coût en batterie ; recherche dans les listes ; « Ajouter des photos… » sur la fiche d'un objet, avec le côté peu photographié indiqué ;
+- **envoi à l'éditeur de circuits** : recette, position et images déposées dans un dossier réservé du disque externe (`circuit_editor.inbox`, refusé si le disque est absent) (format dans `exporters/circuit_editor.py`, consigne pour l'éditeur dans `docs/PROMPT_EDITEUR_CIRCUITS.md`) ;
+- si le disque de données n'est pas monté, la puce rouge de la barre du haut le monte (udisks, sans mot de passe).
+
+D'un fichier 3D, l'import garde les objets visibles, modificateurs appliqués, et la couleur des matériaux ; les autres cartes (normales, rugosité) sont laissées. Les unités du fichier sont lues comme des mètres, sauf avis contraire. Les petites pièces ne sont pas retirées comme des débris de reconstruction. Une barre en haut affiche l'espace disque, la mémoire disponible et la batterie.
 
 Fonctionnement : `gui/server.py` (bibliothèque standard de Python, aucune installation) n'écoute que sur 127.0.0.1 et exige un jeton tiré au démarrage ; il ne fait que lancer les commandes ci-dessus et `tools/generate_from_photos.py`, une à la fois, avec leurs propres garde-fous, et écrit leur sortie dans `logs/gui/` sur le disque de données. La page `gui/index.html` tient en un fichier ; la vue 3D charge three.js depuis le CDN jsDelivr, et sans réseau la page montre l'aperçu fixe. Vignettes sans métadonnées dans `cache/gui_thumbs/`.
 

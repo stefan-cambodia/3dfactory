@@ -216,7 +216,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <p class="eyebrow">Suivi du projet</p>
   <h1>Chantrea 3D Factory</h1>
   <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
-  <p class="stamp">Mis à jour le <b id="maj">4 décembre 2026 à 23 h 15</b>. Étape en cours : <b id="etape">phase 4 ; premières vraies photos reçues, mais d'un parc et non d'un objet ; la photogrammétrie attend toujours 20 à 40 photos d'un même objet</b>.</p>
+  <p class="stamp">Mis à jour le <b id="maj">5 décembre 2026, après-midi</b>. Étape en cours : <b id="etape">phase 4 ; l'interface fait toute la chaîne sans terminal</b>.</p>
 </header>
 
 <section id="phases" aria-label="Phases">
@@ -235,6 +235,37 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Fait</h3>
       <ul id="fait">
+        <li><b>Mesure sans erreur de perspective</b> : une photo du scooter est d'abord située dans la reconstruction (environ 16 s). Il suffit ensuite d'y cliquer le pied et le haut du scooter, garé n'importe où près du monument, pour avoir sa hauteur réelle. Vérifié sur deux photos du rond-point : position de l'appareil retrouvée à 0,02 % près, hauteur à 0,01 %. 100 tests réussis.</li>
+        <li><b>Vidéos GoPro</b> (environ 12 h sur KODAK, sans GPS) : « Image d'une vidéo… » tire une image 4K <b>redressée</b> d'après le polynôme de l'objectif que la GoPro enregistre, pour générer un modèle ou mesurer. L'import d'un tour filmé redresse aussi l'objectif, et peut couper le guidon et les mains. Essai sur la balade de Kampot : on ne peut pas modéliser un monument croisé en roulant. 93 tests réussis.</li>
+        <li><b>Boîte de dépôt de l'éditeur de circuits</b> : dossier réservé sur KODAK, dépôt git avec copie privée sur GitHub (<code>stefan-cambodia/editeur-circuits-depot</code>). Chaque envoi y est commité et poussé.</li>
+        <li><b>Interface plus commode</b> :
+          <ul>
+            <li>l'accueil dit ce qui reste à faire pour chaque objet ;</li>
+            <li>une recherche filtre la liste par nom ou par ville ;</li>
+            <li>des raccourcis mènent aux cartes de la fiche ;</li>
+            <li>une notification annonce la fin d'un calcul ;</li>
+            <li>l'historique des calculs est gardé, avec la batterie au début et à la fin de chacun.</li>
+          </ul>
+          <b>Mesurer</b>, de deux façons :
+          <ul>
+            <li>avec une règle dans la vue 3D, qui peut mettre le modèle à l'échelle ;</li>
+            <li>sur une photo, d'après un objet connu comme le scooter, avec la moyenne de plusieurs mesures.</li>
+          </ul>
+          Le côté peu photographié est montré avec les deux photos qui le bordent, et « Ajouter des photos… » complète un objet. Un guide de prise de vue est écrit. 88 tests réussis.</li>
+        <li><b>Crédit « Chantrea Systems »</b> sur les recettes, les envois et la bibliothèque. Feuille de route envoyée à la session de 3D Buggy (recevoir les objets, recaler sur OpenStreetMap). Rond-point : en attente d'une photo avec le scooter à côté, pour l'échelle.</li>
+        <li><b>Nom et ville d'après OpenStreetMap</b> : le rond-point s'appelle « Seals with globe &amp; heart », à Kampot. La bibliothèque est rangée par ville. Projet écrit pour que d'autres personnes fassent modéliser leurs monuments (à discuter).</li>
+        <li><b>Position recalée sur OpenStreetMap</b> : le monument du rond-point y est, à 9,5 m de la position GPS ; la précision passe de ±16 m à environ ±2 m. <b>Envoi direct à l'éditeur de circuits</b> par une boîte de dépôt (recette, position, images). Consigne prête pour que l'éditeur les reçoive et recale lui aussi ses monuments.</li>
+        <li><b>Position des objets</b> tirée du GPS des photos (une seule position par objet, avec son incertitude : ±16 m pour le rond-point, ±8 m pour le scooter). Le GPS du téléphone ne donne ni l'échelle ni le cap. L'interface prépare la ligne de l'objet pour le fichier des monuments de l'éditeur.</li>
+        <li>Seuil de mémoire abaissé à 5 Gio ; disque KODAK réparé, il n'est plus signalé « mal démonté ».</li>
+        <li><b>Interface autonome</b> : photos, vidéo, archive .zip ou <b>fichier 3D déjà fait (Blender, glTF, OBJ, FBX…)</b> en entrée. Chaque modèle fini s'ouvre dans Blender, se publie dans la bibliothèque (générés et importés compris) ou devient une recette 3D Buggy ; le disque se monte d'un clic. 71 tests réussis.</li>
+        <li><b>Galerie « Modèles Chantrea »</b> : second artefact, une capture par modèle créé.</li>
+        <li><b>Rond-point au globe, 22 photos</b> : toutes alignées, modèle en 15 min, accepté par Godot. Reconnaissable (panneau en cœur lisible, globe, dauphin, socle) ; un secteur de 83° sans photo laisse le second dauphin flou. <b>Pas encore à l'échelle.</b></li>
+        <li><b>KODAK vérifié</b> (sans sudo, en lecture seule) : volume cohérent.</li>
+        <li><b>Adaptateur 3D Buggy</b> : <code>chantrea-3d recipe &lt;objet&gt;</code> (et une carte dans l'interface) réécrit un modèle fini en recette de 190 pièces au plus, par le script de l'éditeur de circuits, puis la fait construire par le code du jeu sur une copie de <code>main</code>. Rien de modifié dans le jeu ni dans l'éditeur ; aucun binaire n'y entre. Rocher d'essai : 152 pièces, toutes gardées par le jeu, en 1 min.</li>
+        <li><b>Arrêt propre sur batterie basse</b> : pendant une reconstruction, sous 15 % aucune étape ne commence, sous 8 % l'outil en cours est arrêté et son résultat partiel effacé. La relance reprend à l'étape interrompue.</li>
+        <li><b>Premier vrai objet : un scooter (Honda Wave 110), 69 photos</b>, toutes alignées. Modèle reconnaissable, accepté par Godot, en 1 h de calcul. Mis à l'échelle par sa hauteur publiée, il mesure 1,870 m de long : la longueur publiée va de 1,870 à 1,921 m. Recette 3D Buggy de 161 pièces, toutes gardées par le jeu. <b>Publié dans la bibliothèque</b> (catégorie « vehicules »), premier objet du catalogue.</li>
+        <li><b>Défaut corrigé sur ce premier objet réel</b> : le décor (arbres, murs) était gardé avec l'objet. Tout ce qui est au-delà du cercle des prises de vue est maintenant écarté.</li>
+        <li><b>TRELLIS.2 en attention exacte : pas d'effet sur la pente</b>. Même vue de synthèse, même graine : le rocher sort penché de la même façon (53,9° contre 54°), avec les mêmes écarts (11,3 cm posé tel quel, 6,8 cm remis droit) et des couleurs encore un peu plus saturées. Le mode rapide n'y est pour rien et reste le réglage par défaut. 10 min, 8 % de batterie.</li>
         <li><b>Version jeu plus fidèle</b> : nouveau dépliage, et couleur du modèle complet cuite dans une texture neuve. Écart avec le modèle complet : 1,2/255 au lieu de 3,1 sur le rocher, et 5,8 au lieu de 7,3 sur l'hippocampe. Environ 10 s de plus par modèle.</li>
         <li><b>Forme de collision pour le jeu</b> : chaque modèle reçoit dans sa fiche une enveloppe convexe simplifiée (128 points au plus), dont Godot fait directement une forme de collision. Vérifié dans Godot par des rayons. Écart avec le modèle : 5 cm sur le rocher de 2,5 m.</li>
         <li><b>Entrée vidéo validée de bout en bout</b> : à partir des images tirées d'une vidéo du rocher de synthèse, 24 images alignées sur 24, modèle accepté par Godot, en 2 min 20 s. Fidélité égale à celle des photos : 2,1 mm d'écart médian (1,9 avec les photos), 96 % de la surface. Pas encore essayé sur une vraie vidéo de téléphone.</li>
@@ -263,18 +294,25 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Prochaine étape</h3>
       <ul id="ensuite">
-        <li>Sur batterie, quand elle est bien chargée (le portable ne travaille pas branché ; il se recharge en veille) : TRELLIS.2 en attention exacte (environ 30 min, soit à peu près 40 % de batterie). Fait sur batterie : TRELLIS.2 à deux photos. Redressement automatique essayé (pose stable de trimesh) et écarté : il couche une statue pourtant droite.</li>
-        <li>Premier essai sur un vrai objet, en photos ou en vidéo : il dira si l'analyse, le détourage du sol et les seuils tiennent hors synthèse.</li>
-        <li>Adaptateur 3D Buggy, sur une branche dédiée du jeu : attend deux décisions de ta part (ci-contre).</li>
-        <li>TRELLIS.2 en attention exacte : environ 30 min et 40 % de batterie, à lancer batterie chargée (à 51 %, on passerait sous le seuil de 20 %).</li>
+        <li><b>6 décembre au matin, rond-point</b> : 5 ou 6 photos du côté manquant, puis 3 ou 4 avec le scooter garé à 1 ou 2 m du socle, prises comme celles du tour (guide : <code>docs/GUIDE_PRISE_DE_VUE.md</code>). Ensuite reconstruction, finition sans échelle, mesure de la hauteur sur les photos du scooter situées dans le modèle, finition à l'échelle, recette, publication, envoi à l'éditeur de circuits.</li>
+        <li><b>Éditeur de circuits</b> : la boîte de dépôt est prête sur KODAK, et chaque envoi est gardé dans un dépôt privé sur GitHub. Ses étapes 31 et 32 sont à lancer.</li>
+        <li><b>Outils</b> :
+          <ul>
+            <li>mesure sur photo sans erreur de perspective ;</li>
+            <li>découpe d'un objet parasite dans la vue 3D ;</li>
+            <li>coût réel des calculs en batterie ;</li>
+            <li>vraie vidéo de téléphone ;</li>
+            <li>adaptateur Cambodia Rally.</li>
+          </ul></li>
+        <li><b>Plus tard</b> : les monuments envoyés par d'autres personnes, après tes décisions.</li>
+        <li>Feuille de route complète : <code>docs/FEUILLE_DE_ROUTE.md</code>.</li>
       </ul>
     </div>
     <div class="card ask">
       <h3>J'attends de toi</h3>
       <ul id="attente">
-        <li><b>Essayer l'interface</b> : « Chantrea 3D Factory » dans le menu des applications. Me dire ce qui manque ou gêne.</li>
-        <li><b>L'objet de test</b> : le lot du parc ne suffit pas. Il faut 20 à 40 photos <b>d'un seul objet</b> mat, en un tour complet, chaque photo à 10 à 20° de la précédente, sans zoomer ; ou une vidéo de 30 à 60 s en tournant lentement autour de lui. La statue de la sirène irait très bien. Puis <code>./chantrea-3d run &lt;dossier ou vidéo&gt; --height &lt;hauteur en mètres&gt;</code>.</li>
-        <li><b>Adaptateur 3D Buggy, deux décisions</b> : acceptes-tu des fichiers binaires (modèle et texture) dans le dépôt du jeu, qui n'en contient aucun aujourd'hui ? Et puis-je y créer une branche dédiée, alors que d'autres sessions y travaillent ?</li>
+        <li><b>Demain matin</b> : les photos du rond-point (côté manquant, et scooter garé près du socle).</li>
+                <li><b>GitHub</b> : 36 fichiers changés depuis le dernier envoi ; je ne pousse que sur ta demande.</li>
       </ul>
     </div>
   </div>
@@ -385,7 +423,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <thead><tr><th>Cible</th><th>Ce qu'on sait</th><th>État</th></tr></thead>
       <tbody id="godot-lignes">
         <tr><td class="k">Bibliothèque générique</td><td>Un dossier par objet (GLB haute résolution, GLB jeu, miniature, fiche) et un catalogue <code>index.json</code>. Ne dépend d'aucun jeu. La fiche donne la taille, l'échelle connue ou non, et une boîte de collision.</td><td><span class="pill ok">En place</span></td></tr>
-        <tr><td class="k">3D Buggy</td><td>Génère la bibliothèque de l'éditeur de circuits. Ses 454 objets sont du code GDScript, sans aucun GLB : il faut y ajouter un module qui lit les modèles scannés.</td><td><span class="pill">Adaptateur à écrire</span></td></tr>
+        <tr><td class="k">3D Buggy</td><td>Ne charge aucun GLB : un modèle y entre en recette de pièces simples (voie choisie le 4/12), écrite par le script de l'éditeur de circuits et contrôlée par le code du jeu. À coller dans l'atelier de l'éditeur.</td><td><span class="pill ok">En place</span></td></tr>
         <tr><td class="k">Cambodia Rally</td><td>Dérivé de 3D Buggy. La pose d'objets n'y est pas encore câblée de bout en bout.</td><td><span class="pill">Adaptateur à écrire</span></td></tr>
         <tr><td class="k">Autres jeux</td><td>Chacun recevra son adaptateur, à partir de la même bibliothèque.</td><td><span class="pill">Plus tard</span></td></tr>
       </tbody>
@@ -404,7 +442,8 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
         <tr><td class="k">16 Go partagés, déjà chargés</td><td><span class="pill warn">Fort</span></td><td>Un seul traitement lourd à la fois, par verrou. Plafond de mémoire calculé sur ce qui est disponible. Le 4/12 à 15 h 34, 4,9 Gio disponibles : la commande s'est arrêtée d'elle-même, puis est passée avec un plafond de 3 Gio.</td></tr>
         <tr><td class="k">5 à 20 photos par objet</td><td><span class="pill warn">Fort</span></td><td>Rapport d'analyse explicite, qui bloque sous 5 photos et prévient sous 20. Entrée vidéo en place : un tour filmé donne 60 à 150 vues. Guide de prise de vue à écrire.</td></tr>
         <tr><td class="k">Budgets Android des jeux</td><td><span class="pill warn">Fort</span></td><td>Réduction forte et cuisson des textures dans Blender.</td></tr>
-        <tr><td class="k">Disque externe exFAT, disque dur ancien</td><td><span class="pill">Moyen</span></td><td>Environnement Python sur le disque interne. Sauvegarder la bibliothèque d'objets ailleurs.</td></tr>
+        <tr><td class="k">Disque externe exFAT, disque dur ancien</td><td><span class="pill warn">Fort</span></td><td>Déconnecté dans la nuit du 5/12, machine éveillée (écriture perdue). Vérifié à 9 h 44 : volume cohérent. L'indicateur « mal démonté » reste levé (une réparation l'effacerait). Environnement Python sur le disque interne. Sauvegarder la bibliothèque d'objets ailleurs.</td></tr>
+        <tr><td class="k">Batterie à plat pendant un calcul</td><td><span class="pill warn">Fort</span></td><td>Pas de veille automatique ni de mise en veille prolongée possible : à 2 %, arrêt net. La reconstruction s'arrête désormais d'elle-même à 15 % (entre deux étapes) ou 8 % (tout de suite), et reprend où elle s'était arrêtée.</td></tr>
         <tr><td class="k">Défauts des outils (OpenMVS, Blender, Godot)</td><td><span class="pill warn">Fort</span></td><td>Deux trouvés le 4/12. Les contrôles automatiques de l'essai (texture, chargement Godot) bloquent un modèle défectueux.</td></tr>
         <tr><td class="k">Génératif sur GPU intégré (Vulkan, XPU)</td><td><span class="pill warn">Fort</span></td><td>Le blocage du pilote s'est produit le 4/12 : il annule toute requête restée 20 s en file. Contourné par un envoi par morceaux, sans toucher au pilote. 12 min par photo en résolution 512. Arrêt automatique si la mémoire, le fichier d'échange ou la batterie passent sous leurs seuils.</td></tr>
         <tr><td class="k">Pas de CUDA</td><td><span class="pill">Structurel</span></td><td>Reconstruction dense par OpenMVS sur CPU.</td></tr>
@@ -435,6 +474,54 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
 <section id="journal">
   <h2>Journal</h2>
   <ol class="journal" id="journal-lignes">
+    <li>
+      <time datetime="2026-12-05T18:30">5 décembre 2026, soir</time>
+      <p>Mesure sur photo sans erreur de perspective, prête pour les photos du scooter de demain matin. Les réponses de l'éditeur de circuits sont gardées dans git.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-05T15:30">5 décembre 2026, fin d'après-midi</time>
+      <p>Vidéos GoPro : image redressée tirée d'une vidéo, et redressement dans l'import vidéo. Boîte de dépôt : dépôt privé créé, paquet du scooter déposé.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-05T14:15">5 décembre 2026, après-midi</time>
+      <p>Interface : accueil « à faire », recherche, mesures (règle 3D et photo avec le scooter), côté peu photographié, ajout de photos, fin de calcul annoncée, historique avec la batterie. Guide de prise de vue et feuille de route écrits. Dossier de dépôt proposé sur KODAK.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-05T13:00">5 décembre 2026, 12 h 45 à 13 h 00</time>
+      <p>Crédit « Chantrea Systems ». Feuille de route envoyée à buggyboy-05.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-05T12:45">5 décembre 2026, 12 h 15 à 12 h 45</time>
+      <p>Nom et ville tirés d'OpenStreetMap ; bibliothèque par ville ; projet de contributions écrit.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-05T12:15">5 décembre 2026, 11 h 00 à 12 h 15</time>
+      <p>Position par OpenStreetMap (rond-point à ±2 m). Envoi des objets à l'éditeur de circuits par une boîte de dépôt. Consigne écrite pour l'éditeur.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-05T11:00">5 décembre 2026, 10 h 30 à 11 h 00</time>
+      <p>Mémoire à 5 Gio, KODAK réparé. La position GPS des photos place maintenant l'objet, à quelques mètres près ; recalage sur OpenStreetMap à décider.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-05T10:30">5 décembre 2026, 10 h 05 à 10 h 30</time>
+      <p>Galerie des modèles publiée. L'interface fait maintenant toute la chaîne seule : import d'un fichier Blender ou autre, ouverture dans Blender, publication de tout modèle, archive .zip, montage du disque.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-05T10:05">5 décembre 2026, 9 h 42 à 10 h 05</time>
+      <p>Réveil batterie pleine. KODAK vérifié : cohérent. Rond-point modélisé en 15 min, 22 photos sur 22 alignées, sans échelle pour l'instant ; ouvert dans Blender.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-05T08:05">5 décembre 2026, 7 h 50 à 8 h 05</time>
+      <p>Scooter fini : 1,870 × 0,73 m pour 1,076 m de haut, accepté par Godot, recette 3D Buggy de 161 pièces. Le décor gardé par erreur avec l'objet est désormais écarté (règle du cercle des caméras). Batterie 30 %.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-05T07:50">5 décembre 2026, 6 h 40 à 7 h 50</time>
+      <p>Adaptateur 3D Buggy par recette (rien de modifié dans le jeu), contrôlé par le code du jeu. Arrêt propre de la reconstruction sur batterie basse. Scooter : 69 photos sur 69 alignées. Rond-point importé. Disque KODAK signalé mal démonté après une déconnexion cette nuit. Tests : 63 réussis.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-05T06:40">5 décembre 2026, 6 h 10 à 6 h 40</time>
+      <p>Reprise, batterie à 98 %. TRELLIS.2 en attention exacte sur la vue de synthèse à 135° : 581 s de calcul (plus rapide que le mode rapide la veille, 722 s), 8 % de batterie. Même pente de 54° et mêmes écarts qu'en mode rapide : l'attention rapide est mise hors de cause. Rien installé, rien supprimé.</p>
+    </li>
     <li>
       <time datetime="2026-12-04T23:15">4 décembre 2026, 22 h 30 à 23 h 15</time>
       <p>Version jeu cuite : nouveau dépliage, texture neuve, retour à l'ancienne méthode en cas d'échec. Plus fidèle sur les deux modèles d'essai. Attention exacte de TRELLIS.2 reportée, faute de batterie (51 %). Tests : 48 réussis.</p>

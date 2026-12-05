@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """chantrea-3d : des photos d'un objet réel à un modèle 3D prêt pour Godot (photogrammétrie, sur CPU).
 
-    chantrea-3d import <dossier ou photos…> [--id objet001]     copie les photos, sans toucher aux originaux
+    chantrea-3d import <dossier, photos ou .zip…> [--id …]      copie les photos, sans toucher aux originaux
     chantrea-3d import <vidéo> [--frames 80]                    un tour filmé : garde les images les plus nettes
     chantrea-3d analyze <id>                                    rapport de qualité des photos
     chantrea-3d reconstruct <id>                                alignement, maillage, détourage du sol, texture
     chantrea-3d optimize <id> [--height 0.35 | --longest 1.2]   finition Blender ; dimension réelle en mètres
     chantrea-3d export <id> [--name "Nom lisible"]              contrôle Godot et metadata.json
     chantrea-3d publish <id> [--category mobilier]              ajout à la bibliothèque générique
+    chantrea-3d recipe <id ou dossier> [--height 2.4]          adaptateur 3D Buggy : recette de pièces simples
+    chantrea-3d model <fichier.blend|.glb|.obj|.fbx…>         modèle déjà fait : finition, contrôle Godot
+    chantrea-3d locate <id ou dossier> [--osm] [--pick …]      position sur la Terre (GPS, OpenStreetMap, saisie)
+    chantrea-3d send <id ou dossier>                           recette et position vers l'éditeur de circuits
     chantrea-3d run <dossier> [--id …] [--height …]             import, analyse, reconstruction, finition, export
     chantrea-3d status [<id>]                                   où en est chaque objet
     chantrea-3d doctor                                          état des outils et de la machine
@@ -20,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import sys
 import time
@@ -94,7 +99,9 @@ def _video_frames(cfg: dict, a, videos: list[Path], object_id: str) -> tuple[Pat
     origins, reports = {}, []
     for path in videos:
         try:
-            report = video.frames_from_video(path, staging, count=a.frames, sample_fps=a.sample_fps)
+            report = video.frames_from_video(path, staging, count=a.frames, sample_fps=a.sample_fps,
+                                             undistort=not getattr(a, "no_undistort", False),
+                                             crop_bottom=getattr(a, "crop_bottom", 0.0) or 0.0)
         except (ValueError, RuntimeError) as exc:
             raise Stop(str(exc)) from None
         for frame in report["frames"]:
@@ -107,10 +114,24 @@ def cmd_import(cfg: dict, a) -> int:
     _guard(cfg, a, heavy=False)
     sources = [Path(s) for s in a.sources]
     first = sources[0]
-    object_id = importer.slugify(a.id or (first.name if first.is_dir() else first.stem if _is_video(first)
+    object_id = importer.slugify(a.id or (first.name if first.is_dir() else first.stem
+                                          if _is_video(first) or first.suffix.lower() == ".zip"
                                           else first.parent.name))
     a.id = object_id
     accepted = {e.lower() for e in cfg["images"]["accepted_formats"]}
+    zips = [s for s in sources if s.is_file() and s.suffix.lower() == ".zip"]
+    zip_staging = None
+    if zips:
+        zip_staging = cfg["paths"]["cache"] / "zip_photos" / object_id
+        if zip_staging.is_dir():   # reste d'un import interrompu de cette même commande
+            shutil.rmtree(zip_staging)
+        for z in zips:
+            try:
+                r = importer.extract_zip(z, zip_staging, accepted)
+            except (ValueError, OSError) as exc:
+                raise Stop(f"archive illisible : {exc}") from None
+            print(f"archive {r['archive']} : {r['photos']} photo(s) ; {len(r['ignored'])} autre(s) fichier(s) laissé(s)")
+        sources = [s for s in sources if s not in zips] + [zip_staging]
     videos = [s for s in sources if _is_video(s)]
     staging, origins, video_reports = None, None, []
     if videos:
@@ -120,8 +141,9 @@ def cmd_import(cfg: dict, a) -> int:
         manifest = importer.import_photos(sources, _dirs(cfg, object_id)[0], accepted, object_id=object_id,
                                           origins=origins)
     finally:
-        if staging is not None and staging.is_dir():
-            shutil.rmtree(staging)   # dossier d'attente de cette commande : les images sont dans original/
+        for wait in (staging, zip_staging):
+            if wait is not None and wait.is_dir():
+                shutil.rmtree(wait)   # dossier d'attente de cette commande : les images sont dans original/
     if video_reports and manifest["photos"]:
         manifest.setdefault("videos", []).extend(video_reports)
         _write(_dirs(cfg, object_id)[0] / importer.MANIFEST, manifest)
@@ -219,11 +241,25 @@ def cmd_reconstruct(cfg: dict, a) -> int:
     _invalidate_export(work, report)
     print(f"reconstruction de « {a.id} » : {len(photos)} photos, {threads} fils, {memory} Gio au plus")
     t = time.perf_counter()
-    with preflight.heavy_job_lock():
+    from processing import power_watch
+
+    def hard_exit(reason):   # arrêt immédiat pendant une étape de pycolmap : le rapport dit où on en était
+        report["stopped"] = {"reason": reason, "at": time.strftime("%Y-%m-%d %H:%M:%S"), "immediate": True}
+        report["reconstructed"] = False
+        _write(report_path, report)
+
+    report.pop("stopped", None)
+    watch = power_watch.BatteryWatch(stop_percent=cfg["resources"].get("stop_battery_percent", 15),
+                                     kill_percent=cfg["resources"].get("kill_battery_percent", 8),
+                                     on_hard_exit=hard_exit)
+    with preflight.heavy_job_lock(), watch:
         ok = chain.reconstruct(work / "images", work, report, lambda: _write(report_path, report), threads=threads,
                                memory_gb=memory, max_image_size=cfg["images"]["max_side_px"],
                                resolution_level=a.resolution_level, refine=a.refine, keep_ground=a.keep_ground,
                                single_camera=analysis["single_camera"], align_only=a.align_only)
+    stopped = report["stages"].get("sfm", {}).get("stopped") or report["stages"].get("openmvs", {}).get("stopped")
+    if stopped:
+        report["stopped"] = {"reason": stopped, "at": time.strftime("%Y-%m-%d %H:%M:%S")}
     report["reconstruct_seconds"] = round(time.perf_counter() - t, 1)
     report["reconstructed"] = ok and not a.align_only
     _write(report_path, report)
@@ -237,6 +273,10 @@ def cmd_reconstruct(cfg: dict, a) -> int:
         alone = sorted(set(sfm.get("unregistered", [])) - {n for g in groups for n in g})
         if alone:
             print(f"  dans aucun groupe ({len(alone)}) : " + ", ".join(alone))
+    if stopped:
+        print(f"ARRÊT : {stopped}. Les étapes finies sont gardées. Une fois la batterie rechargée : "
+              f"chantrea-3d reconstruct {a.id}{' --force' if a.force else ''}")
+        return power_watch.EXIT_CODE
     if not ok:
         return 1
     if a.align_only:
@@ -322,6 +362,30 @@ def cmd_export(cfg: dict, a) -> int:
     meta = library.build_metadata(a.id, report, name=a.name or previous.get("name"),
                                   analysis=_read(_dirs(cfg, a.id)[0] / "analysis.json"),
                                   photos_imported=len(manifest["photos"]))
+    from exporters import buggy
+    if kept := buggy.carry_over(previous, work / "export"):
+        meta["adapters"] = {buggy.TARGET: kept}
+    # Où est l'objet : une seule position tirée du GPS des originaux (rien n'est recopié des photos elles-mêmes).
+    from processing import geolocation
+    originals = [_dirs(cfg, a.id)[0] / "original" / p["name"] for p in manifest["photos"]]
+    gps = geolocation.estimate(geolocation.read_positions(originals), len(originals))
+    if gps:
+        gps["first_photo"] = manifest["photos"][0]["name"]
+    for key in ("place", "names", "name_from", "name_source", "name_previous", "wikidata"):
+        if key in previous and not (a.name and key.startswith("name")):
+            meta[key] = previous[key]
+    if a.name:
+        meta["name_source"] = "donné à l'export"
+    # Le choix fait avant (OpenStreetMap, saisie, cap) est gardé ; seule la mesure GPS est refaite.
+    old = previous.get("location") or {}
+    location = {k: old[k] for k in ("osm", "manual", "pick", "heading") if k in old and "gps" in old}
+    location["gps"] = gps
+    geolocation.resolve(location)
+    if location.get("lat") is not None:
+        meta["location"] = location
+        if gps:
+            print(f"position GPS : {gps['distinct_fixes']} position(s) distincte(s) sur {gps['photos_with_gps']} "
+                  f"photo(s), à ±{gps['uncertainty_m']:g} m ; retenue : {location['source']}")
     _write(work / "export" / "metadata.json", meta)
     report["workspace_gib"] = chain.dir_size_gib(work)
     report["exported"] = ok
@@ -342,16 +406,261 @@ def cmd_publish(cfg: dict, a) -> int:
     from exporters import library
 
     _guard(cfg, a, heavy=False)
-    _manifest(cfg, a.id)
-    work = _dirs(cfg, a.id)[1]
+    meta = None
+    if "/" in a.id:
+        # Dossier d'un modèle importé (fiche dans export/) ou généré (fiche à côté : refaite ici pour la bibliothèque).
+        from exporters import buggy
+        from exporters.godot import check
+        try:
+            export, meta_path, folder_meta = buggy.model_folder(cfg, a.id)
+        except FileNotFoundError as exc:
+            raise Stop(str(exc)) from None
+        if meta_path.parent != export:
+            godot_exe = str(Path(cfg["godot"]["executable"]).expanduser())
+            godot = {n: check.check_glb(export / n, godot_exe) for n in ("model_high.glb", "model_game.glb")}
+            meta = library.generated_metadata(folder_meta, export, importer.slugify(export.parent.name), godot)
+    else:
+        _manifest(cfg, a.id)
+        export = _dirs(cfg, a.id)[1] / "export"
     try:
-        entry = library.publish(work / "export", cfg["paths"]["library"], category=a.category, name=a.name,
-                                replace=a.replace)
+        entry = library.publish(export, cfg["paths"]["library"], category=a.category, name=a.name,
+                                replace=a.replace, meta=meta, credit=cfg.get("credit") or "Chantrea Systems")
     except (FileNotFoundError, FileExistsError, ValueError) as exc:
         raise Stop(str(exc)) from None
     print(f"« {entry['id']} » publié dans la bibliothèque : {cfg['paths']['library'] / entry['path']}")
     print("catalogue :", cfg["paths"]["library"] / "index.json")
     return 0
+
+
+# ---------------------------------------------------------------------------------------------- locate, send
+def cmd_locate(cfg: dict, a) -> int:
+    """Position de l'objet sur la Terre : GPS des photos, recalage OpenStreetMap, choix, saisie, cap."""
+    from exporters import buggy
+    from processing import geolocation, osm_snap
+
+    _guard(cfg, a, heavy=False)
+    try:
+        export, meta_path, meta = buggy.model_folder(cfg, a.ref)
+    except FileNotFoundError as exc:
+        raise Stop(str(exc)) from None
+    loc = dict(meta.get("location") or {})
+    if "gps" not in loc and meta.get("method") == "photogrammétrie" and meta.get("id"):
+        manifest = _manifest(cfg, meta["id"])
+        originals = [_dirs(cfg, meta["id"])[0] / "original" / p["name"] for p in manifest["photos"]]
+        loc["gps"] = geolocation.estimate(geolocation.read_positions(originals), len(originals))
+        if loc["gps"]:
+            loc["gps"]["first_photo"] = manifest["photos"][0]["name"]
+    if a.at:
+        try:
+            lat, lon = (float(x) for x in a.at.replace(" ", "").split(","))
+        except ValueError:
+            raise Stop("--at attend « latitude,longitude », en degrés décimaux") from None
+        if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise Stop("--at : position hors de la Terre")
+        loc["manual"], loc["pick"] = {"lat": lat, "lon": lon, "uncertainty_m": 1.0}, "manual"
+    if a.osm:
+        centre = loc.get("gps") or loc.get("manual") or ({"lat": loc["lat"], "lon": loc["lon"]} if "lat" in loc else None)
+        if not centre:
+            raise Stop("pas de position de départ : photos sans GPS ; donner --at latitude,longitude")
+        unc = (loc.get("gps") or {}).get("uncertainty_m") or 15.0
+        url = (cfg.get("osm") or {}).get("overpass_url") or osm_snap.DEFAULT_URL
+        print(f"OpenStreetMap : recherche dans un rayon de {unc + 25:g} m ({url})")
+        try:
+            found = osm_snap.search(centre["lat"], centre["lon"], unc, cache_dir=cfg["paths"]["cache"] / "osm", url=url)
+        except OSError as exc:
+            raise Stop(f"OpenStreetMap injoignable : {exc}") from None
+        found["chosen"] = found["auto"]
+        loc["osm"] = found
+        if found["auto"] and not a.at:
+            loc["pick"] = "osm"
+        for c in found["candidates"]:
+            print(f"  {c['element']:>18}  {c['what']:<22} {c['distance_m']:>6g} m  {c.get('name') or ''}")
+        if not found["candidates"]:
+            print("  aucun élément qui puisse être l'objet")
+        elif not found["auto"]:
+            print(f"  aucun dans le rayon d'incertitude ({unc:g} m) : position GPS gardée ; --pick <élément> pour choisir")
+    if a.pick:
+        if a.pick in ("gps", "manual"):
+            if not loc.get(a.pick):
+                raise Stop(f"pas de position {a.pick}")
+            loc["pick"] = a.pick
+        else:
+            cands = (loc.get("osm") or {}).get("candidates") or []
+            if a.pick not in {c["element"] for c in cands}:
+                raise Stop(f"{a.pick} n'est pas parmi les candidats OpenStreetMap : relancer avec --osm")
+            loc["osm"]["chosen"], loc["pick"] = a.pick, "osm"
+    if a.heading is not None:
+        loc["heading"] = None if a.heading.lower() in ("none", "route", "") else round(float(a.heading) % 360, 1)
+    geolocation.resolve(loc)
+    if loc.get("lat") is None:
+        raise Stop("aucune position : photos sans GPS ; donner --at latitude,longitude")
+    meta["location"] = loc
+    # Nom : celui de l'élément OpenStreetMap retenu devient le nom de l'objet (une fois par élément choisi).
+    chosen = next((c for c in (loc.get("osm") or {}).get("candidates", [])
+                   if loc.get("source_kind") == "osm" and c["element"] == loc["osm"].get("chosen")), None)
+    if chosen and chosen.get("name") and not a.keep_name and meta.get("name_from") != chosen["element"]:
+        if meta.get("name") and meta.get("name") != chosen["name"]:
+            meta["name_previous"] = meta["name"]
+        meta.update(name=chosen["name"], names=chosen.get("names"), name_from=chosen["element"],
+                    name_source=f"OpenStreetMap {chosen['element']}")
+        if chosen.get("wikidata"):
+            meta["wikidata"] = chosen["wikidata"]
+        print(f"nom : « {chosen['name']} » (OpenStreetMap {chosen['element']})")
+    if a.place or a.osm:
+        url = (cfg.get("osm") or {}).get("overpass_url") or osm_snap.DEFAULT_URL
+        print("ville : limites administratives d'OpenStreetMap (requête lente, environ 40 s la première fois)…")
+        try:
+            where = osm_snap.place(loc["lat"], loc["lon"], cache_dir=cfg["paths"]["cache"] / "osm", url=url)
+        except OSError as exc:
+            where = None
+            print(f"  ville non trouvée : OpenStreetMap injoignable ({exc})")
+        if where:
+            meta["place"] = where
+            print(f"  {where.get('city')}, {where.get('province')}, {where.get('country')}")
+    from exporters import library
+    library._write_json(meta_path, meta)
+    print(f"position retenue : {loc['lat']}, {loc['lon']} à ±{loc['uncertainty_m']:g} m ({loc['source']}) ; "
+          f"cap : {'vers la route' if loc.get('heading') is None else str(loc['heading']) + '°'}")
+    if meta.get("published") or (cfg["paths"]["library"] / "objects" / str(meta.get("id")) / "metadata.json").is_file():
+        print("le modèle est dans la bibliothèque : le republier pour y porter la position")
+    return 0
+
+
+def cmd_situate(cfg: dict, a) -> int:
+    """Situe une photo isolée dans la reconstruction d'un objet (pour mesurer sans erreur de perspective)."""
+    from processing.photogrammetry import photo_in_model as pm
+
+    _guard(cfg, a, heavy=False)
+    work = cfg["paths"]["workspace"] / a.id
+    problem = pm.situation_problem(work)
+    if problem:
+        raise Stop(f"{a.id} : {problem}")
+    photo = Path(a.photo)
+    if not photo.is_file():
+        raise Stop(f"photo introuvable : {photo}")
+    target = pm.situated_file(photo, work)
+    if target.is_file() and not a.again:
+        print(f"déjà située : {target}")
+        return 0
+    staging = cfg["paths"]["cache"] / "situate" / a.id
+    try:
+        loc = pm.locate(photo, work / "sfm", staging, exclude=a.exclude, threads=min(4, os.cpu_count() or 1))
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+    loc |= {"photo": str(photo), "object": a.id, "made": time.strftime("%Y-%m-%dT%H:%M:%S")}
+    target.parent.mkdir(exist_ok=True)
+    tmp = target.with_name(target.name + ".part")
+    tmp.write_text(json.dumps(loc, indent=1, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, target)
+    if not loc["ok"]:
+        raise Stop(f"photo non située : {loc['reason']}")
+    print(f"située : {target}")
+    return 0
+
+
+FRAMES_FOLDER = ("input", "images-video")   # images tirées des vidéos, sur le disque de données
+
+
+def cmd_frame(cfg: dict, a) -> int:
+    """Une image d'une vidéo, en pleine définition, redressée si c'est une GoPro."""
+    from processing.image_analysis import video
+
+    _guard(cfg, a, heavy=False)
+    if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+        raise Stop("ffmpeg et ffprobe sont nécessaires pour lire une vidéo")
+    src = Path(a.video)
+    if not src.is_file():
+        raise Stop(f"vidéo introuvable : {src}")
+    out = Path(a.out) if a.out else cfg["paths"]["data_root"].joinpath(*FRAMES_FOLDER)
+    try:
+        r = video.grab_frame(src, a.at, out, undistort=not a.raw)
+    except (ValueError, RuntimeError) as exc:
+        raise Stop(str(exc)) from None
+    und = r["undistorted"]
+    print(f"image : {r['path']}")
+    print(f"  {src.name} à {r['time_s']} s, {r['size'][0]}×{r['size'][1]}"
+          + (f", redressée (objectif GoPro, champ horizontal {und['horizontal_fov_deg']}°)" if und else
+             f" ; {r['note']}" if r["note"] else ", telle quelle"))
+    return 0
+
+
+def cmd_send(cfg: dict, a) -> int:
+    from exporters import circuit_editor
+
+    _guard(cfg, a, heavy=False, writes=False)
+    try:
+        path, pkg = circuit_editor.send(cfg, a.ref, with_landmark=not a.no_landmark)
+    except (OSError, ValueError) as exc:
+        raise Stop(str(exc)) from None
+    mark = pkg["landmark"]
+    print(f"envoyé à l'éditeur de circuits : {path} (révision {pkg['revision']})")
+    print(f"  recette « {pkg['name']} » ({pkg['kind']}), {pkg['model']['parts']} pièces")
+    print("  " + (f"monument à {mark['lat']}, {mark['lon']} ({pkg['position']['source']})" if mark
+                  else "sans position : l'objet se posera à la main"))
+    print(f"  git : {pkg['_git']}")
+    return 0
+
+
+# ----------------------------------------------------------------------------------------------------------- model
+def cmd_model(cfg: dict, a) -> int:
+    from processing import model_import
+
+    _guard(cfg, a, heavy=False)
+    if not shutil.which("blender"):
+        raise Stop("Blender introuvable : chantrea-3d doctor")
+    source = Path(a.file).expanduser()
+    model_id = importer.slugify(a.id or source.stem)
+    try:
+        with preflight.heavy_job_lock():
+            meta = model_import.import_model(cfg, source, model_id=model_id, name=a.name,
+                                             real_size=not a.unknown_scale, height=a.height, longest=a.longest,
+                                             game_triangles=a.game_triangles, game_texture=a.game_texture,
+                                             replace=a.replace)
+    except (FileNotFoundError, FileExistsError, ValueError, RuntimeError) as exc:
+        raise Stop(f"ÉCHEC : {exc}") from None
+    s = meta["size"]
+    print(f"modèle « {model_id} » : {meta['triangles']['high']} triangles (complet), {meta['triangles']['game']} (jeu), "
+          f"{s['x']:.3f} × {s['z']:.3f} au sol, {s['y']:.3f} de haut ({meta['unit']}), {meta['seconds']} s")
+    folder = f"workspace/{model_import.FOLDER}/{model_id}"
+    print("dossier :", cfg["paths"]["data_root"] / folder)
+    if not (meta["godot"]["high_loads"] and meta["godot"]["game_loads"]):
+        print("ÉCHEC : Godot ne charge pas correctement le modèle ; il ne peut pas être publié")
+        return 1
+    print(f"suite : chantrea-3d publish {folder} [--category …]   ou   chantrea-3d recipe {folder}")
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------------------- recipe
+def cmd_recipe(cfg: dict, a) -> int:
+    from exporters import buggy
+
+    _guard(cfg, a, heavy=False)
+    try:
+        block = buggy.make_recipe(cfg, a.ref, height=a.height, name=a.name, kind=a.kind, turn=a.turn, tries=a.tries,
+                                  game_check=not a.no_game_check, refresh_game=a.refresh_game)
+    except (FileNotFoundError, ValueError, KeyError, RuntimeError) as exc:
+        raise Stop(str(exc)) from None
+    f = block["f_score"]
+    print(f"recette 3D Buggy « {block['name']} » (sorte {block['kind']}) : {block['parts']} pièces, coût {block['cost']}, "
+          f"{block['colours']} couleurs, {block['size_m']} m ; F {f['1%']} à 1 %, {f['3%']} à 3 % ; "
+          f"{block['seconds']} s, {block['peak_memory_gib']} Gio au plus")
+    if block["refused"]:
+        print("attention :", block["warning"])
+    g = block.get("game")
+    if g and g.get("ok") is None:
+        print("contrôle par le jeu non fait :", g["error"])
+    elif g:
+        print(f"le jeu (3D Buggy {g['game_revision']}) {'la construit' if g['ok'] else 'NE LA CONSTRUIT PAS EN ENTIER'} : "
+              f"{g.get('parts_kept')} pièces gardées sur {g.get('parts')}, {g.get('triangles')} triangles, "
+              f"{g.get('capsules')} capsules de collision"
+              + (f" (copie du jeu faite en {g['copy_built_s']} s)" if g.get("copy_built_s") else ""))
+        if g["stale_copy"]:
+            print(f"attention : copie du jeu en retard ({g['game_revision']}, main est à {g['game_main']}) : "
+                  "--refresh-game pour la refaire")
+    export = buggy.model_folder(cfg, a.ref)[0]
+    print("fichiers :", export / buggy.OUT_DIR)
+    print("à coller dans l'atelier de l'éditeur de circuits : « La recette en texte (JSON) », puis « Appliquer ce texte »")
+    return 1 if block["refused"] or (g and g.get("ok") is False) else 0
 
 
 # ------------------------------------------------------------------------------------------------------------- run
@@ -474,6 +783,9 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--frames", type=int, default=80, help="vidéo : nombre d'images à garder (défaut 80)")
         p.add_argument("--sample-fps", type=float, default=6.0,
                        help="vidéo : images examinées par seconde pour choisir les plus nettes (défaut 6)")
+        p.add_argument("--crop-bottom", type=float, default=0.0,
+                       help="vidéo : part du bas de l'image à retirer, de 0 à 0,6 (caméra sur la poitrine : guidon, mains)")
+        p.add_argument("--no-undistort", action="store_true", help="vidéo GoPro : ne pas redresser l'objectif")
 
     p = sub.add_parser("import", help="copier les photos d'un objet, ou tirer les images nettes d'une vidéo")
     p.add_argument("sources", nargs="+", help="dossier de photos, photos, ou vidéo d'un tour de l'objet")
@@ -497,11 +809,56 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--name", help="nom lisible de l'objet")
     p.set_defaults(func=cmd_export)
     p = sub.add_parser("publish", help="ajouter le modèle à la bibliothèque générique")
-    p.add_argument("id")
+    p.add_argument("id", help="identifiant d'objet, ou dossier de modèle (workspace/importes/…, workspace/generatif/…)")
     p.add_argument("--category")
     p.add_argument("--name")
     p.add_argument("--replace", action="store_true", help="remplacer un objet déjà publié")
     p.set_defaults(func=cmd_publish)
+    p = sub.add_parser("recipe", help="adaptateur 3D Buggy : le modèle fini réécrit en recette de pièces simples")
+    p.add_argument("ref", help="identifiant d'objet, ou dossier d'un modèle généré (workspace/generatif/…)")
+    p.add_argument("--height", type=float, help="hauteur réelle en mètres (obligatoire sans échelle mesurée)")
+    p.add_argument("--name", help="nom de la recette dans l'éditeur (60 caractères au plus)")
+    p.add_argument("--kind", help="identifiant de sorte, [a-z0-9_] (défaut : tiré de l'identifiant de l'objet)")
+    p.add_argument("--turn", type=float, default=0.0, help="degrés autour de la verticale pour amener la face avant en +Z")
+    p.add_argument("--tries", type=int, help="grilles essayées (défaut du script : 5 ; 1 : plus rapide)")
+    p.add_argument("--no-game-check", action="store_true", help="ne pas faire construire la recette par le jeu")
+    p.add_argument("--refresh-game", action="store_true",
+                   help="refaire la copie du jeu servant au contrôle si main du jeu a changé (≈ 40 s)")
+    p.set_defaults(func=cmd_recipe)
+
+    p = sub.add_parser("model", help="importer un modèle 3D déjà fait (.blend, .glb, .obj, .fbx…) : finition, contrôle Godot")
+    p.add_argument("file", help="fichier 3D : " + " ".join(f"*{e}" for e in ("blend", "glb", "gltf", "obj", "fbx", "ply", "stl", "usd")))
+    p.add_argument("--id", help="identifiant (défaut : nom du fichier)")
+    p.add_argument("--name", help="nom lisible")
+    p.add_argument("--unknown-scale", action="store_true", help="les unités du fichier ne sont pas des mètres réels")
+    p.add_argument("--replace", action="store_true", help="refaire un modèle déjà importé sous ce nom")
+    optimize_options(p)
+    p.set_defaults(func=cmd_model)
+    p = sub.add_parser("locate", help="position de l'objet sur la Terre : GPS des photos, OpenStreetMap, choix")
+    p.add_argument("ref", help="identifiant d'objet, ou dossier de modèle")
+    p.add_argument("--osm", action="store_true", help="chercher l'objet dans OpenStreetMap autour de la position GPS")
+    p.add_argument("--pick", help="gps, manual, ou un élément OpenStreetMap (node/…, way/…) parmi les candidats")
+    p.add_argument("--at", help="position saisie : latitude,longitude (degrés décimaux)")
+    p.add_argument("--heading", help="cap de la face avant, degrés depuis le nord ; « route » : vers la route")
+    p.add_argument("--place", action="store_true", help="chercher la ville (limites administratives d'OSM ; fait avec --osm)")
+    p.add_argument("--keep-name", action="store_true", help="ne pas prendre le nom de l'élément OpenStreetMap retenu")
+    p.set_defaults(func=cmd_locate)
+    p = sub.add_parser("situate", help="situer une photo isolée dans la reconstruction d'un objet (mesure sans perspective)")
+    p.add_argument("id")
+    p.add_argument("photo")
+    p.add_argument("--again", action="store_true", help="refaire même si la photo est déjà située")
+    p.add_argument("--exclude", help=argparse.SUPPRESS)
+    p.set_defaults(func=cmd_situate)
+    p = sub.add_parser("frame", help="tirer une image d'une vidéo (redressée si GoPro)")
+    p.add_argument("video")
+    p.add_argument("--at", type=float, required=True, help="instant, en secondes")
+    p.add_argument("--raw", action="store_true", help="ne pas redresser l'objectif")
+    p.add_argument("--out", help="dossier de sortie (défaut : input/images-video du disque de données)")
+    p.set_defaults(func=cmd_frame)
+    p = sub.add_parser("send", help="envoyer recette et position à l'éditeur de circuits (boîte de dépôt)")
+    p.add_argument("ref", help="identifiant d'objet, ou dossier de modèle")
+    p.add_argument("--no-landmark", action="store_true", help="la recette seule, sans position")
+    p.set_defaults(func=cmd_send)
     p = sub.add_parser("run", help="import, analyse, reconstruction, finition et export à la suite")
     p.add_argument("sources", nargs="+")
     p.add_argument("--id")

@@ -12,6 +12,7 @@ import os
 import re
 import time
 import unicodedata
+import shutil
 from pathlib import Path
 
 VIDEO_EXTENSIONS = {"mp4", "mov", "m4v", "avi", "mkv", "mts", "3gp", "webm"}
@@ -23,6 +24,46 @@ def slugify(name: str) -> str:
     text = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode("ascii").lower()
     text = re.sub(r"[^a-z0-9_]+", "-", text).strip("-_")
     return text or "objet"
+
+
+def extract_zip(archive: Path, staging: Path, accepted: set[str], *, free_margin_bytes: int = 2 << 30) -> dict:
+    """Sort d'une archive .zip les seules images acceptées, à plat dans `staging` (jamais hors de ce dossier).
+
+    Les noms gardent leur dernier élément ; deux images de même nom dans des sous-dossiers différents sont
+    départagées par le nom du sous-dossier. Refuse l'archive si le disque n'a pas la place.
+    """
+    import zipfile
+
+    archive, staging = Path(archive), Path(staging)
+    with zipfile.ZipFile(archive) as zf:
+        members = [m for m in zf.infolist() if not m.is_dir()]
+        keep, ignored = [], []
+        for m in members:
+            parts = Path(m.filename.replace("\\", "/")).parts
+            name = parts[-1] if parts else ""
+            if not name or name.startswith(".") or "__MACOSX" in parts:
+                continue
+            if name.lower().rsplit(".", 1)[-1] in accepted and "." in name:
+                keep.append((m, parts))
+            else:
+                ignored.append({"file": m.filename, "reason": "pas une photo acceptée"})
+        need = sum(m.file_size for m, _ in keep)
+        staging.mkdir(parents=True, exist_ok=True)
+        if shutil.disk_usage(staging).free - need < free_margin_bytes:
+            raise ValueError(f"{archive.name} : {need / 2**30:.1f} Gio à extraire, pas assez de place")
+        used: set[str] = set()
+        for m, parts in keep:
+            name = parts[-1]
+            if name.lower() in used:
+                name = "_".join(parts[-2:]) if len(parts) > 1 else name
+                stem, dot, ext = name.rpartition(".")
+                n = 2
+                while name.lower() in used:
+                    name, n = f"{stem}-{n}.{ext}", n + 1
+            used.add(name.lower())
+            with zf.open(m) as src, open(staging / name, "wb") as dst:
+                shutil.copyfileobj(src, dst, 1 << 20)
+    return {"archive": archive.name, "photos": len(keep), "bytes": need, "ignored": ignored}
 
 
 def list_sources(sources: list[Path], accepted: set[str]) -> tuple[list[Path], list[dict]]:

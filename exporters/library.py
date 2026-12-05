@@ -1,6 +1,7 @@
 """Fiche d'un modèle (metadata.json) et bibliothèque générique : un dossier par objet et un catalogue.
 
     library/objects/<id>/model_high.glb, model_game.glb, preview.png, metadata.json
+    library/objects/<id>/buggy/recipe.json, …       recette 3D Buggy, si elle a été faite (exporters/buggy.py)
     library/index.json
 
 La bibliothèque ne dépend d'aucun jeu : chaque jeu a son adaptateur, qui lit ce catalogue. Les fiches ne
@@ -89,6 +90,33 @@ def build_metadata(object_id: str, report: dict, *, name: str | None = None, ana
     }
 
 
+def generated_metadata(folder_meta: dict, export_dir: Path, model_id: str, godot: dict) -> dict:
+    """Fiche de bibliothèque d'un modèle généré par IA, à partir de sa fiche de génération, des chiffres de la
+    finition (export/mesh_stats.json) et d'un contrôle Godot `godot` ({nom de GLB: résultat})."""
+    stats = json.loads((Path(export_dir) / "mesh_stats.json").read_text(encoding="utf-8"))
+    game = godot.get("model_game.glb", {})
+    size = game.get("size") or [stats["bbox_size"][0], stats["bbox_size"][2], stats["bbox_size"][1]]
+    keep = ("engine", "engine_license", "engine_commit", "device", "warning", "azimuths_deg", "adapters")
+    return {
+        "id": model_id, "name": folder_meta.get("name") or model_id, "category": folder_meta.get("category"),
+        "method": "génératif", "measured": False,
+        "scale": {"known": False, "basis": None, "metres": None, "note": "forme inventée par l'IA, sans échelle"},
+        "unit": "unité du modèle (échelle réelle inconnue)", "size": {"x": size[0], "y": size[1], "z": size[2]},
+        "up_axis": "+Y (glTF)", "origin": "au niveau du sol, au centre de l'emprise",
+        "collision_hint": {"type": "box", "size": list(size), "center": [0.0, round(size[1] / 2, 4), 0.0]},
+        "collision": stats.get("collision"), "files": dict(FILES),
+        "triangles": {"high": stats.get("high_triangles"), "game": stats.get("game_triangles")},
+        "textures": {"high": stats.get("textures_high"), "game": stats.get("textures_game")},
+        "bytes": {"high": stats.get("high_glb_bytes"), "game": stats.get("game_glb_bytes")},
+        "photos": {"used": len(folder_meta.get("source_photos") or [])},
+        "pipeline": {"finish": f"Blender {stats.get('blender', '')}".strip(),
+                     "checked_with": f"Godot {game.get('godot', '')}".strip(), "factory_commit": factory_commit()},
+        "godot": {"high_loads": bool(godot.get("model_high.glb", {}).get("ok")), "game_loads": bool(game.get("ok"))},
+        "created": folder_meta.get("created"),
+        **{k: folder_meta[k] for k in keep if k in folder_meta},
+    }
+
+
 def _write_json(path: Path, data) -> None:
     tmp = path.with_name(path.name + ".part")
     tmp.write_text(json.dumps(data, indent=1, ensure_ascii=False), encoding="utf-8")
@@ -103,16 +131,19 @@ def read_index(library: Path) -> dict:
 
 
 def publish(export_dir: Path, library: Path, *, category: str | None = None, name: str | None = None,
-            replace: bool = False) -> dict:
+            replace: bool = False, meta: dict | None = None, credit: str | None = None) -> dict:
     """Copie un modèle exporté dans la bibliothèque et met le catalogue à jour. Renvoie l'entrée du catalogue.
 
-    Refuse un modèle que Godot n'a pas chargé, et un objet déjà publié sauf `replace`.
+    Refuse un modèle que Godot n'a pas chargé, et un objet déjà publié sauf `replace`. `meta` : fiche à
+    publier, quand elle n'est pas export/metadata.json (modèle généré : voir generated_metadata).
     """
     export_dir, library = Path(export_dir), Path(library)
     meta_path = export_dir / "metadata.json"
-    if not meta_path.is_file():
-        raise FileNotFoundError("metadata.json absent : lancer d'abord l'étape export")
-    meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    if meta is None:
+        if not meta_path.is_file():
+            raise FileNotFoundError("metadata.json absent : lancer d'abord l'étape export")
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+    meta = dict(meta)
     if not (meta.get("godot", {}).get("game_loads") and meta.get("godot", {}).get("high_loads")):
         raise ValueError("Godot n'a pas chargé ce modèle : il n'est pas publié")
     for f in FILES.values():
@@ -127,15 +158,30 @@ def publish(export_dir: Path, library: Path, *, category: str | None = None, nam
     if name is not None:
         meta["name"] = name
     meta["published"] = now
+    if credit:
+        meta["credit"] = credit
     target.mkdir(parents=True, exist_ok=True)
     for f in FILES.values():
         shutil.copyfile(export_dir / f, target / f)
+    # Recettes des adaptateurs (3D Buggy : export/buggy/), seulement celles que la fiche tient pour valables.
+    adapters = meta.get("adapters") or {}
+    if (export_dir / "buggy").is_dir() and "3d_buggy" in adapters:
+        shutil.copytree(export_dir / "buggy", target / "buggy", dirs_exist_ok=True)
+    elif (target / "buggy").is_dir():
+        shutil.rmtree(target / "buggy")       # recette d'une version précédente de l'objet : elle ne vaut plus
     _write_json(target / "metadata.json", meta)
     entry = {"id": meta["id"], "name": meta["name"], "category": meta["category"], "method": meta["method"],
              "measured": meta["measured"], "scale_known": meta["scale"]["known"], "unit": meta["unit"],
              "size": meta["size"], "triangles_game": meta["triangles"]["game"],
              "textures_game": meta["textures"]["game"], "path": f"objects/{meta['id']}", "files": meta["files"],
-             "metadata": "metadata.json", "published": now}
+             "metadata": "metadata.json", "published": now,
+             "adapters": {k: {"kind": v.get("kind"), "files": v.get("files")} for k, v in adapters.items()},
+             "place": None if not meta.get("place") else
+             {k: meta["place"].get(k) for k in ("city", "province", "country", "commune")},
+             "name_source": meta.get("name_source"), "credit": meta.get("credit"),
+             "location": None if not (meta.get("location") or {}).get("lat") else
+             {k: meta["location"].get(k) for k in ("lat", "lon", "uncertainty_m", "heading", "source_kind", "source",
+                                                  "attribution") if meta["location"].get(k) is not None}}
     index = read_index(library)
     index["objects"] = sorted([o for o in index["objects"] if o["id"] != meta["id"]] + [entry], key=lambda o: o["id"])
     index["version"], index["updated"] = INDEX_VERSION, now
