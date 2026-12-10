@@ -252,3 +252,18 @@ def test_import_options_for_a_chest_camera(data):
     gl = data / "sources" / "GL010043.LRV"; gx = data / "sources" / "GX010043.MP4"
     gl.write_bytes(b"x"); gx.write_bytes(b"x")
     assert server.gopro_full(gl) == gx and server.gopro_proxy(gx) == gl
+
+
+def test_delivery_reads_editor_answer(tmp_path):
+    """État du dernier envoi à l'éditeur : révision, réponse ; rien si la boîte ou le paquet manque."""
+    from exporters import circuit_editor
+
+    cfg = {"circuit_editor": {"inbox": str(tmp_path / "boite")}}
+    assert circuit_editor.delivery(cfg, "rdpoint") is None
+    (tmp_path / "boite").mkdir()
+    (tmp_path / "boite" / "rdpoint.json").write_text(json.dumps(
+        {"revision": 2, "made": "2026-12-10T11:15:00Z", "status": "taken",
+         "taken": {"date": "2026-12-10T12:00:00Z", "note": "prise"}}), encoding="utf-8")
+    d = circuit_editor.delivery(cfg, "rdpoint")
+    assert (d["revision"], d["status"], d["answered"], d["note"]) == (2, "taken", "2026-12-10T12:00:00Z", "prise")
+    assert circuit_editor.delivery(cfg, "../rdpoint") is None and circuit_editor.delivery(cfg, None) is None

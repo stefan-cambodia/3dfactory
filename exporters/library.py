@@ -59,6 +59,9 @@ def build_metadata(object_id: str, report: dict, *, name: str | None = None, ana
                   "forme mesurée, taille arbitraire : donner une dimension réelle à l'étape optimize"},
         "unit": unit,
         "size": {"x": size[0], "y": size[1], "z": size[2]},
+        # Sommet au-dessus du sol réel. La boîte (size.y) peut être plus basse : ce qui touche le sol (bas des
+        # pneus…) est coupé avec lui. C'est cette hauteur-ci qui sert de référence sur une photo.
+        "height_above_ground": stats.get("top_above_ground") if scale.get("known") else None,
         "up_axis": "+Y (glTF)",
         "origin": "au niveau du sol, au centre de l'emprise",
         # Boîte englobante, pour une collision simple ; à affiner par jeu.
@@ -123,6 +126,17 @@ def _write_json(path: Path, data) -> None:
     os.replace(tmp, path)
 
 
+def height_above_ground(meta: dict) -> float | None:
+    """Hauteur réelle du sommet au-dessus du sol, en mètres, ou None. Fiches d'avant le 10 décembre : tirée de
+    l'échelle quand elle a été donnée par cette hauteur même."""
+    if not (meta.get("scale") or {}).get("known"):
+        return None
+    if meta.get("height_above_ground") is not None:
+        return meta["height_above_ground"]
+    s = meta["scale"]
+    return s.get("metres") if s.get("basis") == "hauteur au-dessus du sol" else None
+
+
 def read_index(library: Path) -> dict:
     path = Path(library) / "index.json"
     if path.is_file():
@@ -172,7 +186,7 @@ def publish(export_dir: Path, library: Path, *, category: str | None = None, nam
     _write_json(target / "metadata.json", meta)
     entry = {"id": meta["id"], "name": meta["name"], "category": meta["category"], "method": meta["method"],
              "measured": meta["measured"], "scale_known": meta["scale"]["known"], "unit": meta["unit"],
-             "size": meta["size"], "triangles_game": meta["triangles"]["game"],
+             "size": meta["size"], "height_above_ground": height_above_ground(meta), "triangles_game": meta["triangles"]["game"],
              "textures_game": meta["textures"]["game"], "path": f"objects/{meta['id']}", "files": meta["files"],
              "metadata": "metadata.json", "published": now,
              "adapters": {k: {"kind": v.get("kind"), "files": v.get("files")} for k, v in adapters.items()},

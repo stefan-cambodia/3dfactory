@@ -4,6 +4,120 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-10, soir — Colonnes des fiches rééquilibrées
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.** Demande : « oui, rééquilibre les colonnes ».
+
+Avant, la vue 3D et les photos étaient à gauche, et les six autres cartes empilées à droite. Sur le rond-point, la colonne de droite mesurait 3 532 px et celle de gauche 1 478 px, d'où un grand vide en bas à gauche.
+
+Maintenant (`gui/index.html`, fonction `balanceColumns`) :
+- la vue 3D et les photos restent à gauche, les étapes à droite ;
+- les cartes suivantes (Blender, Fiche, Recette, Position) se partagent dans leur ordre : les premières sous les étapes, les dernières sous les photos ;
+- le point de coupe est celui qui rend les deux hauteurs le plus égales possible. Il est recalculé quand la largeur change ;
+- en fenêtre étroite (une colonne), l'ordre de lecture reste celui d'avant.
+
+La barre de raccourcis passe au-dessus des deux colonnes et gagne « Photos ». L'image de la recette a une proportion fixe (780 × 564), pour que sa hauteur soit connue avant le chargement.
+
+| Fiche (fenêtre 1366 px) | Avant : gauche / droite | Après : gauche / droite |
+|---|---|---|
+| Rond-point (22 photos) | 1 478 / 3 532 px | 2 178 / 2 608 px (Position passe à gauche) |
+| Scooter (69 photos) | 2 569 / 3 430 px | 3 168 / 2 590 px |
+
+Vérifié par des captures sur une copie du serveur (port 8799, arrêtée ensuite) : aucune erreur de page, raccourcis justes dans les deux colonnes. **103 tests réussis, 1 sauté.**
+
+Effet de bord : aucun ; le serveur n'a pas changé.
+
+Vu au passage sur la carte Position : l'éditeur de circuits a **pris la révision 2** du rond-point le 10/12 à 20 h 37 (« mise dans le circuit test5 à la place de la révision 1 »).
+
+---
+
+## 2026-12-10, soir — Ergonomie de l'interface
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.** Demande : « travaille sur l'ergonomie de l'interface de la Factory ».
+
+Méthode : une copie du serveur sur le port 8799 (la tienne, sur 8765, n'a pas été touchée), des captures de chaque vue par Playwright et Chrome sans fenêtre, puis les mêmes captures après les corrections. Aucune erreur de page.
+
+| Constat | Correction |
+|---|---|
+| La barre de raccourcis (Étapes, Blender, Fiche, Recette, Position) restait collée en haut, mais elle laissait passer le texte au-dessus d'elle et cachait des boutons (« Republier ») | barre opaque jusqu'au bord du panneau ; une carte atteinte par un raccourci s'arrête sous la barre |
+| La vue 3D donnait la hauteur de la boîte (rond-point 4,72 m, scooter 1,03 m) au lieu de la hauteur au-dessus du sol (4,77 m et 1,076 m) ; la règle 📏 calculait la hauteur réelle sur cette même boîte | la vue 3D et la règle prennent la hauteur au-dessus du sol (objets, bibliothèque) ; une bulle explique la différence |
+| La finition listait les six mesures une à une, sans dire laquelle comptait, avec « 4.77 » écrit avec un point | une ligne : nombre, moyenne, étendue, valeur retenue si elle diffère ; le détail au survol ; écriture française |
+| Rien ne disait si l'éditeur de circuits avait pris le dernier envoi | carte Position : « Révision 2 envoyée le … : pas encore pris par l'éditeur » (ou pris, ou refusé, avec sa note) ; à l'accueil, une pastille tant que l'éditeur ne l'a pas pris |
+| Les essais (`_essai_…`) étaient mêlés aux vrais modèles générés | rangés à la fin, sous un titre « Essais » |
+| La mesure sur photo proposait l'objet mesuré comme sa propre référence | retiré de la liste |
+| `chantrea-3d-gui --stop` rendait la main avant la fin du serveur : un redémarrage aussitôt après échouait | `--stop` attend que le serveur soit arrêté (5 s au plus) |
+
+Fichiers : `gui/index.html`, `gui/server.py` (`top_above_ground` dans la fiche, état des envois), `exporters/circuit_editor.py` (`delivery`), `chantrea-3d-gui`, test ajouté dans `tests/test_gui.py`. **103 tests réussis, 1 sauté.**
+
+Pas fait ce soir-là : quand la colonne de droite est longue, celle de gauche (vue 3D et photos) laisse un grand vide en bas. Fait ensuite (entrée ci-dessus).
+
+Ton interface (port 8765) tourne encore avec l'ancien serveur : la relancer pour voir ces changements.
+
+---
+
+## 2026-12-10, 18 h 15 à 18 h 25 — Rond-point refait à 4,77 m, révision 2 envoyée
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune (la révision 1 de la fiche, du rapport et de la recette est gardée dans le dossier temporaire de session).** Accord : « oui, refais-le à 4,77 m et envoie ».
+
+| Étape | Commande | Résultat |
+|---|---|---|
+| Finition | `chantrea-3d optimize rdpoint --height 4.77 --force` | 5,29 × 4,51 m au sol, 4,77 m au-dessus du sol (4,735 m de boîte) ; 43 s. `--force` : 4,1 Gio libres pour un seuil de 5, alors que la même finition a pris 1,05 Gio au plus le 6 décembre |
+| Contrôle Godot | `chantrea-3d export rdpoint --name "Seals with globe & heart"` | les deux GLB chargés, textures lues |
+| Nom, ville, position | repris de la fiche de la révision 1 | position OpenStreetMap à ±2 m (nœud du monument), ville Kampot ; aucune requête réseau |
+| Recette 3D Buggy | `chantrea-3d recipe rdpoint --kind rdpoint --refresh-game` | 185 pièces, coût 2 272, F 0,997 à 3 % ; construite par le jeu (`3088fa3`), 185 gardées ; 107 s, 1,79 Gio |
+| Publication | `chantrea-3d publish rdpoint --replace` | bibliothèque, recette comprise |
+| Envoi | `chantrea-3d send rdpoint` | révision 2 ; commits `db7632a` (réponse « taken » de l'éditeur à la révision 1) et `30be8e3`, poussés sur le dépôt privé |
+
+**Défaut trouvé et corrigé** : la finition retire `export/metadata.json`, puisque ses GLB changent. L'export suivant n'avait donc plus de fiche dont reprendre le nom OpenStreetMap, la ville et la position choisie : il retombait sur le GPS des photos (±16 m) et sur l'identifiant de l'objet. Le 6 décembre, l'interface avait refait la requête OpenStreetMap ; la commande, elle, ne le faisait pas. L'export reprend désormais ces champs dans la fiche publiée quand celle de l'export manque (`_previous_meta` dans `tools/chantrea_3d.py`, test ajouté). **102 tests réussis, 1 sauté.**
+
+Galerie republiée (4,77 m). Batterie : 95 % au début, 93 % à la fin.
+
+À faire dans l'éditeur de circuits : prendre la révision 2 (le circuit test5 a la révision 1, 4 % plus grande).
+
+---
+
+## 2026-12-10, 18 h 00 à 18 h 15 — Bilan du 6 décembre ; hauteur de référence du scooter corrigée
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.**
+
+Demande : « continue de suivre la roadmap ». KODAK rebranché à 18 h 00 ; le noyau signale de nouveau un volume « not properly unmounted » (même message que le 5 décembre ; rien à signaler à la lecture).
+
+**Ce qui s'est fait le 6 décembre, dans l'interface, sans session Claude** (relevé sur le disque) :
+
+| Heure | Étape |
+|---|---|
+| 08 h 37 | Une photo du scooter blanc contre le socle (photo de téléphone, 1994 × 1496) située dans le modèle : 384 points cohérents, 0,6 px |
+| 08 h 41 | Six mesures de hauteur : quatre jusqu'aux rétroviseurs (4,27 à 4,93 m), deux d'après les pneus (5,42 et 6,10 m) |
+| 08 h 43 | Finition à l'échelle : **4,98 m** au-dessus du sol (moyenne des six), boîte de 5,52 × 4,71 × 4,93 m ; publié dans la bibliothèque |
+| 08 h 45 | Recette 3D Buggy : 185 pièces, toutes gardées par le jeu |
+| 08 h 46 | Envoi à l'éditeur (révision 1) ; pris à 08 h 50, posé sur le circuit test5 (commits du site du 6 décembre) |
+
+Le côté manquant n'a pas été photographié : le modèle a toujours 22 photos.
+
+**Défaut trouvé et corrigé** : dans « Mesurer sur une photo », la hauteur de référence d'un objet de la bibliothèque était la hauteur de sa boîte (`size.y`). Pour le scooter, c'est 1,032 m, car le bas des pneus (4,6 cm) est coupé avec le sol ; son sommet est à 1,076 m du sol. Or on clique le point où la roue touche le sol : toute mesure faite avec le scooter sortait **4,3 % trop petite**.
+
+- `exporters/library.py` : la fiche porte `height_above_ground` (le `top_above_ground` de la finition), et l'index aussi ; `height_above_ground(meta)` la retrouve pour les fiches plus anciennes, d'après l'échelle quand elle a été donnée par cette hauteur.
+- `gui/server.py` : l'index d'avant cette date est complété au vol d'après la fiche.
+- `gui/index.html` : la référence « hauteur totale » est la hauteur au-dessus du sol (scooter 1,076 m, rond-point 4,98 m) ; avertissement quand les mesures s'écartent de plus de ±8 % ; aide et `docs/GUIDE_PRISE_DE_VUE.md` corrigés (rétroviseur proche puis lointain, pas de petite référence).
+- `tools/build_gallery.py` : la galerie donne la hauteur au-dessus du sol.
+- Test ajouté (`tests/test_cli.py`). **101 réussis, 1 sauté.**
+
+**Hauteur du rond-point, revue** :
+
+- Rétroviseur proche et rétroviseur lointain s'écartent de ±6 % dans des sens opposés : le sommet cliqué n'est pas sur la verticale du pied (la roue est au milieu, les rétroviseurs de part et d'autre). Leur moyenne est juste au premier ordre.
+- Les deux mesures d'après les pneus (0,56 m, environ 130 px sur la photo) sont hors de la série, et elles tirent la moyenne vers le haut.
+- Moyenne des quatre mesures aux rétroviseurs, référence corrigée : **4,78 m**. Mes propres clics sur la même photo (pieds des deux roues, deux rétroviseurs) donnent **4,75 m**. Estimation retenue : **4,77 m environ**, soit 4 % de moins que les 4,98 m publiés.
+- Recoupement : à 4,98 m, l'appareil des 22 photos du tour est à 1,47 m du sol en médiane (1,41 à 1,55) ; à 4,77 m, il serait à 1,41 m. Les deux valeurs sont plausibles pour un téléphone tenu debout : ce contrôle ne départage pas les deux échelles.
+- L'empattement mesuré au sol (pieds des deux roues) donne 1,02 m dans le modèle publié, au lieu d'environ 1,23 m. Une mesure au sol vue de biais dépend beaucoup du plan du sol : elle n'est pas retenue.
+
+Rien n'est refait sans accord : refaire la finition à 4,77 m, la recette, la publication et un envoi en révision 2.
+
+Galerie « Modèles Chantrea » republiée avec le rond-point à l'échelle (étape 6 de la feuille de route). Disque interne : 161 Gio libres ; KODAK : 351 Gio.
+
+Effets de bord : aucun (la galerie recopie les aperçus existants, sans rendu).
+
+---
+
 ## 2026-12-05, soir — Envoi sur GitHub
 
 Demande : « commit, push, on reprend demain matin cette session ». Commit `da10d79` sur `main` de `stefan-cambodia/3dfactory`, poussé : 47 fichiers, 100 tests réussis. Vérifié avant l'envoi : aucun nom ni e-mail. La seule position réelle, celle du rond-point dans l'exemple de paquet de `docs/PROMPT_EDITEUR_CIRCUITS.md`, a été remplacée par une position inventée.

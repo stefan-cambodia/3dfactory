@@ -148,3 +148,29 @@ def test_unknown_scale_and_failed_godot_check(tmp_path):
         (export / name).write_bytes(b"x")
     with pytest.raises(ValueError):                                   # Godot ne l'a pas chargé : pas publié
         library.publish(export, tmp_path / "library")
+
+
+def test_reference_height_is_above_ground_not_box():
+    """Le scooter : sommet à 1,076 m du sol, boîte de 1,032 m (bas des pneus coupé avec le sol). Une mesure sur
+    photo part du point où la roue touche le sol : la référence doit être 1,076 m (défaut trouvé le 10 décembre)."""
+    from exporters.library import height_above_ground
+
+    old = {"scale": {"known": True, "basis": "hauteur au-dessus du sol", "metres": 1.076}, "size": {"y": 1.032}}
+    assert height_above_ground(old) == 1.076
+    assert height_above_ground({**old, "height_above_ground": 1.08}) == 1.08
+    assert height_above_ground({"scale": {"known": True, "basis": "longueur", "metres": 1.87}}) is None
+    assert height_above_ground({"scale": {"known": False}, "height_above_ground": 2.0}) is None
+
+
+def test_export_takes_identity_from_published_sheet(tmp_path):
+    """La finition retire export/metadata.json : l'export reprend alors nom, ville et position de la fiche publiée."""
+    cfg = {"paths": {"library": tmp_path / "lib"}}
+    work = tmp_path / "work"
+    (work / "export").mkdir(parents=True)
+    pub = cfg["paths"]["library"] / "objects" / "obj"
+    pub.mkdir(parents=True)
+    (pub / "metadata.json").write_text(json.dumps({"name": "Nom OSM", "location": {"pick": "osm", "gps": {}}}))
+    assert chantrea_3d._previous_meta(cfg, "obj", work)["name"] == "Nom OSM"
+    (work / "export" / "metadata.json").write_text(json.dumps({"name": "Fiche de l'export"}))
+    assert chantrea_3d._previous_meta(cfg, "obj", work)["name"] == "Fiche de l'export"
+    assert chantrea_3d._previous_meta(cfg, "autre", tmp_path / "rien") == {}

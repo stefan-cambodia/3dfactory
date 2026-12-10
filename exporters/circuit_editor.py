@@ -95,6 +95,20 @@ def package(cfg: dict, ref: str, *, with_landmark: bool = True) -> dict:
     }
 
 
+def delivery(cfg: dict, kind: str | None) -> dict | None:
+    """Où en est le dernier envoi de cette sorte : révision, date d'envoi, réponse de l'éditeur. None si rien
+    n'a été envoyé, ou si la boîte est inaccessible (disque absent)."""
+    if not kind or not re.fullmatch(r"[a-z0-9_]{1,48}", kind):
+        return None
+    try:
+        pkg = json.loads((inbox(cfg) / f"{kind}.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    answer = pkg.get("taken") or pkg.get("refused") or {}
+    return {"kind": kind, "revision": pkg.get("revision"), "made": pkg.get("made"),
+            "status": pkg.get("status") or "new", "answered": answer.get("date"), "note": answer.get("note")}
+
+
 def send(cfg: dict, ref: str, *, with_landmark: bool = True) -> tuple[Path, dict]:
     """Dépose le paquet dans la boîte de l'éditeur. Rend (chemin du paquet, paquet)."""
     pkg = package(cfg, ref, with_landmark=with_landmark)

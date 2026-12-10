@@ -25,7 +25,7 @@ Il vaut pour toi, et plus tard pour les personnes qui enverront leurs photos (`d
 Le modèle sort sans taille réelle. Il en faut **une seule dimension** :
 
 - **mesurée au mètre ruban** : la hauteur totale, le diamètre du socle, la hauteur d'une marche. On la tape à la finition (« Hauteur réelle » ou « plus grande dimension »), ou on la donne à la règle 📏 de la vue 3D, entre les deux points correspondants ;
-- **ou un objet de taille connue posé à côté**, mesuré sur une photo (« 📐 Mesurer sur une photo… »). Le scooter du catalogue mesure **1,032 m de haut** (rétroviseurs compris) et **1,870 m de long**.
+- **ou un objet de taille connue posé à côté**, mesuré sur une photo (« 📐 Mesurer sur une photo… »). Le scooter du catalogue mesure **1,076 m de haut** (rétroviseurs compris, du sol) et **1,870 m de long**. Mesurer la hauteur deux fois, jusqu'au rétroviseur proche puis jusqu'au lointain : chacun écarte la mesure de 6 % environ, dans un sens opposé, et la moyenne des deux est juste. Éviter les petites références (un pneu) : quelques pixels d'erreur y font 10 à 20 %.
 
 ### Avec le scooter (rond-point, prévu le 6 décembre au matin)
 

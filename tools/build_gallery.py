@@ -22,6 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from processing import settings  # noqa: E402
+from exporters.library import height_above_ground  # noqa: E402
 
 PRIVATE = Path.home() / "videcode" / "phlov-footage"
 
@@ -58,6 +59,7 @@ def collect(cfg: dict) -> list[dict]:
             "photos": (meta.get("photos") or {}).get("aligned") if not generated else len(meta.get("source_photos") or []),
             "photos_total": (meta.get("photos") or {}).get("imported"),
             "size": meta.get("size") if (meta.get("scale") or {}).get("known") else None,
+            "height": height_above_ground(meta),
             "triangles": meta.get("triangles") or {}, "created": (meta.get("created") or "")[:10],
             "published": meta.get("id") in published if not generated else False,
             "recipe_parts": buggy.get("parts") if buggy else None, "preview": preview})
@@ -84,7 +86,7 @@ def card(m: dict) -> str:
         facts.append(f"photogrammétrie, {m['photos']} photos alignées sur {m['photos_total']}")
     if m["size"]:
         s = m["size"]
-        facts.append(f"{_fmt(s['x'])} × {_fmt(s['z'])} m au sol, {_fmt(s['y'])} m de haut")
+        facts.append(f"{_fmt(s['x'])} × {_fmt(s['z'])} m au sol, {_fmt(m['height'] or s['y'])} m de haut")
     elif not m["generated"]:
         facts.append("échelle pas encore fixée")
     t = m["triangles"]

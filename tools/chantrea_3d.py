@@ -302,6 +302,14 @@ def _invalidate_export(work: Path, report: dict) -> None:
     (work / "export" / "metadata.json").unlink(missing_ok=True)
 
 
+def _previous_meta(cfg: dict, object_id: str, work: Path) -> dict:
+    """Fiche dont l'export reprend le nom, la ville et la position choisie. La finition retire celle de l'export
+    (ses GLB changent) : on prend alors la fiche publiée, sinon un modèle refait à une autre échelle perdait son nom
+    OpenStreetMap et retombait sur le GPS des photos (vu le 10 décembre sur le rond-point)."""
+    return (_read(work / "export" / "metadata.json")
+            or _read(cfg["paths"]["library"] / "objects" / object_id / "metadata.json") or {})
+
+
 def _report(cfg: dict, object_id: str, needs: str) -> tuple[dict, Path, Path]:
     from processing import chain
 
@@ -358,7 +366,7 @@ def cmd_export(cfg: dict, a) -> int:
     ok = chain.godot_check(work, report, lambda: _write(report_path, report),
                            godot=str(Path(cfg["godot"]["executable"]).expanduser()))
     manifest = _manifest(cfg, a.id)
-    previous = _read(work / "export" / "metadata.json") or {}
+    previous = _previous_meta(cfg, a.id, work)
     meta = library.build_metadata(a.id, report, name=a.name or previous.get("name"),
                                   analysis=_read(_dirs(cfg, a.id)[0] / "analysis.json"),
                                   photos_imported=len(manifest["photos"]))

@@ -209,7 +209,15 @@ def object_summary(cfg: dict, object_id: str) -> dict:
         "located": bool(((meta or {}).get("location") or {}).get("lat")),
         "gap_deg": (stages.get("coverage") or {}).get("largest_azimuth_gap_deg"),
         "city": ((meta or {}).get("place") or {}).get("city"),
+        "sent": _delivery(cfg, meta),
     }
+
+
+def _delivery(cfg: dict, meta: dict | None) -> dict | None:
+    """État du dernier envoi à l'éditeur de circuits, d'après la sorte de la recette."""
+    from exporters import circuit_editor
+
+    return circuit_editor.delivery(cfg, (((meta or {}).get("adapters") or {}).get("3d_buggy") or {}).get("kind"))
 
 
 # ------------------------------------------------------------------------------------------- images de vidéo
@@ -414,6 +422,7 @@ def object_detail(cfg: dict, object_id: str) -> dict:
                         "started": report.get("started"),
                         "texture_dark_fraction": stages.get("texture_check", {}).get("dark_fraction")},
         "optimize": None if not blender else {"bbox": blender.get("bbox_size"), "scale": blender.get("scale"),
+                                              "top_above_ground": blender.get("top_above_ground"),
                                               "triangles": [blender.get("high_triangles"),
                                                             blender.get("game_triangles")]},
         "export": _read(work / "export" / "metadata.json"),
@@ -449,7 +458,8 @@ def generated_models(cfg: dict) -> list[dict]:
                               if (d / v).is_file()},
                     "inputs": [f"{rel}/{p.name}" for p in sorted(d.glob("input_*.png"))],
                     "library_id": importer.slugify(d.name), "published": importer.slugify(d.name) in published,
-                    "buggy": (meta.get("adapters") or {}).get("3d_buggy"), "location": meta.get("location"), "place": meta.get("place")})
+                    "buggy": (meta.get("adapters") or {}).get("3d_buggy"), "location": meta.get("location"), "place": meta.get("place"),
+                    "sent": _delivery(cfg, meta)})
     out.sort(key=lambda m: m.get("created") or "", reverse=True)
     return out
 
@@ -481,7 +491,8 @@ def imported_models(cfg: dict) -> list[dict]:
                     "files": {k: f"{rel}/export/{v}" for k, v in (meta.get("files") or {}).items()
                               if (d / "export" / v).is_file()},
                     "published": meta.get("id") in published,
-                    "buggy": (meta.get("adapters") or {}).get("3d_buggy"), "location": meta.get("location"), "place": meta.get("place")})
+                    "buggy": (meta.get("adapters") or {}).get("3d_buggy"), "location": meta.get("location"), "place": meta.get("place"),
+                    "sent": _delivery(cfg, meta)})
     out.sort(key=lambda m: m.get("created") or "", reverse=True)
     return out
 
@@ -495,7 +506,12 @@ def _collision_summary(col: dict | None) -> dict | None:
 
 def library(cfg: dict) -> dict:
     index = _read(cfg["paths"]["library"] / "index.json") or {"objects": []}
+    from exporters.library import height_above_ground
+
     for o in index.get("objects", []):
+        if "height_above_ground" not in o:
+            meta = _read(cfg["paths"]["library"] / o["path"] / (o.get("metadata") or "metadata.json")) or {}
+            o["height_above_ground"] = height_above_ground(meta) if o.get("scale_known") else None
         o["files_url"] = {k: f"library/{o['path']}/{v}" for k, v in (o.get("files") or {}).items()}
     return index
 

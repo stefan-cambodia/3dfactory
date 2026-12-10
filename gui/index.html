@@ -116,6 +116,7 @@ header h1 { cursor: pointer; }
 .banner.gen { background: var(--gen-soft); border-color: var(--gen); }
 .banner.warn { background: var(--warn-soft); border-color: var(--warn); }
 .banner.crit { background: var(--crit-soft); border-color: var(--crit); }
+.banner.ok { background: var(--ok-soft); border-color: var(--ok); }
 .banner.info { background: var(--accent-soft); border-color: var(--accent); }
 
 .grid2 { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(300px, 1fr); gap: 18px; align-items: start; }
@@ -177,7 +178,7 @@ dl.kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .msgs li { padding: 4px 0 4px 10px; border-left: 3px solid var(--line); margin-bottom: 4px; }
 .msgs li.avertissement { border-color: var(--warn); } .msgs li.bloquant { border-color: var(--crit); }
 .inputs { display: flex; gap: 8px; flex-wrap: wrap; }
-.recipe-pic { width: 100%; border-radius: 6px; border: 1px solid var(--line); margin-top: 10px; display: block; }
+.recipe-pic { width: 100%; aspect-ratio: 780 / 564; object-fit: contain; border-radius: 6px; border: 1px solid var(--line); margin-top: 10px; display: block; }
 .recipe-note { font-size: 12px; color: var(--muted); margin: 8px 0 0; }
 .inputs img { width: 160px; height: 160px; object-fit: contain; border-radius: 6px; border: 1px solid var(--line);
   background: repeating-conic-gradient(var(--sunk) 0 25%, var(--surface) 0 50%) 0 0 / 16px 16px; }
@@ -241,7 +242,9 @@ dialog.wide { width: min(1400px, 96vw); }
 .banner.gap .ph img { width: 110px; height: 74px; object-fit: cover; border-radius: 4px; display: block; }
 .banner.gap .ph .tag { position: absolute; left: 4px; bottom: 4px; font: 11px var(--mono); background: rgba(0,0,0,.6); color: #fff; padding: 0 4px; border-radius: 3px; }
 .right-col { display: flex; flex-direction: column; gap: 0; }
-nav.jump { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0 10px; background: var(--paper); }
+nav.jump { position: sticky; top: -18px; z-index: 2; display: flex; flex-wrap: wrap; gap: 6px; margin: -10px 0 4px;
+  padding: 16px 0 10px; background: var(--paper); }
+.grid2 .card { scroll-margin-top: 56px; }
 nav.jump button { padding: 3px 10px; font-size: 12.5px; border-radius: 999px; }
 form.flash { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; transition: outline-color .3s; }
 .measures { color: var(--muted); }
@@ -676,8 +679,12 @@ function renderList() {
     });
   } else if (S.tab === "generated") {
     if (!S.generated.length) list.append(el("p", { class: "empty", text: "Aucun modèle généré." }));
-    items = S.generated.map(g => ({ key: "g:" + g.path, title: g.name, sub: `${g.engine} · ${g.photos} photo${g.photos > 1 ? "s" : ""} · ${g.group}`,
-      img: g.files.preview ? dataUrl(g.files.preview) : null }));
+    const trial = g => /(^|\/)_/.test(g.path);
+    const gen = g => ({ key: "g:" + g.path, title: g.name, sub: `${g.engine} · ${g.photos} photo${g.photos > 1 ? "s" : ""} · ${g.group}`,
+      img: g.files.preview ? dataUrl(g.files.preview) : null });
+    const trials = S.generated.filter(trial);
+    items = S.generated.filter(g => !trial(g)).map(gen);
+    if (trials.length) items.push({ header: "Essais", count: trials.length }, ...trials.map(gen));
   } else if (S.tab === "imported") {
     if (!S.imported.length) list.append(el("p", { class: "empty", text: "Aucun modèle importé. « Ouvrir un fichier 3D… » pour un .blend, .glb, .obj, .fbx…" }));
     items = S.imported.map(m => ({ key: "i:" + m.path, title: m.name || m.id,
@@ -746,7 +753,7 @@ function select(key) {
 
 function disposeViewer() { S.viewer?.dispose(); S.viewer = null; }
 
-function viewerBlock(models, preview, { measured, unitNote, onScale } = {}) {
+function viewerBlock(models, preview, { measured, unitNote, onScale, groundHeight } = {}) {
   // models: [{label, url}] ; preview: url d'image de secours ;
   // onScale(hauteur_m, mesure) : la règle propose une hauteur réelle tirée d'une distance connue.
   const box = el("div", { class: "viewer" });
@@ -758,6 +765,8 @@ function viewerBlock(models, preview, { measured, unitNote, onScale } = {}) {
   const outer = el("div", {}, box, unitNote ? el("p", { class: "banner warn unit-note", text: unitNote }) : null);
   let lastInfo = null, rulerBtn = null;
   const u = measured ? "m" : "u";
+  // Sommet au-dessus du sol : c'est la hauteur que la finition met à l'échelle, pas celle de la boîte.
+  const topOf = info => groundHeight ?? info.size[1];
   function rulerShow(dist) {
     rulerBox.classList.remove("hidden");
     if (dist == null) { rulerBox.replaceChildren(el("span", { text: "Cliquer deux points sur le modèle (sans glisser)." })); return; }
@@ -767,11 +776,11 @@ function viewerBlock(models, preview, { measured, unitNote, onScale } = {}) {
     real.oninput = () => {
       const r = Number(real.value);
       use.disabled = !(r > 0 && lastInfo);
-      out.textContent = r > 0 && lastInfo ? `→ hauteur réelle ${fmt(lastInfo.size[1] * r / dist, 3)} m` : "";
+      out.textContent = r > 0 && lastInfo ? `→ hauteur réelle ${fmt(topOf(lastInfo) * r / dist, 3)} m` : "";
     };
-    use.onclick = () => onScale(Number((lastInfo.size[1] * Number(real.value) / dist).toFixed(4)),
+    use.onclick = () => onScale(Number((topOf(lastInfo) * Number(real.value) / dist).toFixed(4)),
       { how: "3d", what: "distance entre deux points du modèle", ref_m: Number(real.value), obj_px: dist,
-        result_m: Number((lastInfo.size[1] * Number(real.value) / dist).toFixed(4)), at: new Date().toISOString().slice(0, 19) });
+        result_m: Number((topOf(lastInfo) * Number(real.value) / dist).toFixed(4)), at: new Date().toISOString().slice(0, 19) });
     rulerBox.replaceChildren(el("b", { text: `Distance : ${fmt(dist, 3)} ${u}` }),
       onScale ? el("span", {}, " · en vrai ", real, " m ", out, " ", use) : null);
   }
@@ -788,7 +797,8 @@ function viewerBlock(models, preview, { measured, unitNote, onScale } = {}) {
     const v = window.Viewer3D.create(box, info => {
       lastInfo = info;
       const [x, y, z] = info.size;
-      dims.textContent = `${fmt(x, 2)} × ${fmt(z, 2)} au sol, ${fmt(y, 2)} de haut (${u}) · ${fmt(info.triangles, 0)} triangles · carreau ${fmt(info.gridStep, 2)} ${u}`
+      dims.title = groundHeight != null ? "Hauteur comptée depuis le sol réel : ce qui le touchait (bas des pneus…) a été coupé avec lui" : "";
+      dims.textContent = `${fmt(x, 2)} × ${fmt(z, 2)} au sol, ${fmt(topOf(info), 2)} de haut (${u}) · ${fmt(info.triangles, 0)} triangles · carreau ${fmt(info.gridStep, 2)} ${u}`
 ;
     });
     S.viewer = v;
@@ -863,6 +873,8 @@ function todoOf(o) {
     if (st.export && !o.recipe) out.push(["Recette 3D Buggy", o.scale_known ? "next" : "muted"]);
     if (st.export && !o.located) out.push(["Position", "next"]);
     if (st.export && !st.publish) out.push(["Publier", o.scale_known ? "next" : "muted"]);
+    if (o.sent?.status === "new") out.push([`révision ${o.sent.revision} pas encore prise par l'éditeur`, "wait"]);
+    else if (o.sent?.status === "refused") out.push([`révision ${o.sent.revision} refusée par l'éditeur`, "warn"]);
   }
   return out;
 }
@@ -873,7 +885,7 @@ function welcome() {
   const row = ({ o, todo }) => el("li", {},
     o.preview ? el("img", { src: dataUrl(`workspace/${o.id}/export/preview.png`), alt: "" }) : o.thumb ? el("img", { src: thumbUrl(o.id, o.thumb, 120), alt: "" }) : el("span", { class: "noimg" }),
     el("div", {}, el("b", { text: o.name || o.id }), el("div", { class: "muted", text: `${o.photos} photos${o.city ? " · " + o.city : ""}` })),
-    el("div", { class: "what" }, todo.map(([t, c]) => el("span", { class: `pill ${c === "next" ? "acc" : c === "warn" ? "warn" : ""}`, text: t }))),
+    el("div", { class: "what" }, todo.map(([t, c]) => el("span", { class: `pill ${c === "next" ? "acc" : c === "warn" ? "warn" : ""}`, text: t, title: c === "wait" ? "À prendre dans l'éditeur de circuits : rien à faire ici" : null }))),
     el("button", { type: "button", text: "Ouvrir", onclick: () => { setTab("objects"); select("o:" + o.id); } }));
   const t = x => x == null ? "" : new Date(typeof x === "number" ? x * 1000 : x).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
   const cities = {};
@@ -915,7 +927,7 @@ function welcomeHelp() {
       el("li", {}, el("b", { text: "Un tour complet" }), " : 20 à 40 photos d'un seul objet entier, une tous les 10 à 20°, à la même distance, sans trou de plus de 40°."),
       el("li", {}, el("b", { text: "Téléphone" }), " : ni zoom, ni mode portrait, ni filtre ; GPS allumé (position sur la carte)."),
       el("li", {}, el("b", { text: "Lumière et passage" }), " : matin ou ciel couvert, sans contre-jour ; peu de gens et de véhicules qui bougent."),
-      el("li", {}, el("b", { text: "Échelle" }), " : une dimension au mètre ruban, ou un objet connu tout contre (le scooter : 1,032 m de haut, 1,870 m de long), mesuré sur 3 ou 4 photos ",
+      el("li", {}, el("b", { text: "Échelle" }), " : une dimension au mètre ruban, ou un objet connu tout contre (le scooter : 1,076 m de haut, 1,870 m de long ; cliquer le rétroviseur proche puis le lointain, la moyenne des deux est juste), mesuré sur 3 ou 4 photos ",
         el("i", { text: "qu'on n'ajoute pas à l'objet" }), "."),
       el("li", {}, el("b", { text: "Envoi" }), " : en fichiers ou en .zip ; WhatsApp et Telegram compressent et retirent le GPS.")),
     el("p", { class: "muted", text: "Le guide complet : docs/GUIDE_PRISE_DE_VUE.md." }));
@@ -944,8 +956,9 @@ async function objectView(id) {
     wrap.append(el("div", { class: "banner warn", text: `Les photos forment ${al.groups.length} groupes séparés (${al.groups.join(", ")} photos) : seul le plus grand sera reconstruit. Il manque des photos de transition entre eux.` }));
   }
 
-  const left = el("div"), right = el("div", { class: "right-col" });
-  wrap.append(el("div", { class: "grid2" }, left, right));
+  const left = el("div", { class: "right-col" }), right = el("div", { class: "right-col" });
+  const grid = el("div", { class: "grid2" }, left, right);
+  wrap.append(grid);
   // Une dimension mesurée (photo ou règle 3D) va dans le formulaire de la finition, à relancer par l'utilisateur.
   const fillScale = (metres, what) => {
     const f = wrap.querySelector("input[name=height]")?.form;
@@ -965,7 +978,7 @@ async function objectView(id) {
   const scaleKnown = o.optimize?.scale?.known;
   if (models.length || o.files.preview) {
     left.append(viewerBlock(models, o.files.preview ? dataUrl(`workspace/${id}/export/preview.png`) : null,
-      { measured: scaleKnown, unitNote: scaleKnown ? null : "Échelle inconnue : donner une dimension à la finition (📏 Mesurer dans la vue, ou « Mesurer sur une photo… »).",
+      { measured: scaleKnown, groundHeight: o.optimize?.top_above_ground ?? null, unitNote: scaleKnown ? null : "Échelle inconnue : donner une dimension à la finition (📏 Mesurer dans la vue, ou « Mesurer sur une photo… »).",
         onScale: (h, entry) => { o.measures = [...(o.measures || []), entry]; api("/api/measures", { id, measures: o.measures }).catch(() => {}); fillScale(h, "hauteur"); } }));
   }
 
@@ -986,7 +999,7 @@ async function objectView(id) {
   if (a.messages?.length) photosCard.append(el("ul", { class: "msgs" }, a.messages.map(m => el("li", { class: m.level, text: m.text }))));
   photosCard.append(el("p", { class: "legend" }, "Cadre rouge : écartée par l'analyse ; orange : à surveiller. ",
     al?.ok ? "Pastille : groupe d'alignement (« × » : ne se raccorde à aucune autre)." : "", " Chiffre : flou mesuré, en pixels."));
-  const grid = el("div", { class: "photos" });
+  const thumbs = el("div", { class: "photos" });
   for (const p of o.photos) {
     const cls = p.verdict === "écartée" ? "out" : p.verdict === "à surveiller" ? "watch" : "";
     const b = el("button", { class: "ph " + cls, type: "button", title: [p.name, p.verdict, ...(p.issues || [])].filter(Boolean).join(" — "),
@@ -994,9 +1007,9 @@ async function objectView(id) {
       el("img", { src: thumbUrl(id, p.name), alt: p.name, loading: "lazy" }),
       p.blur_px != null ? el("span", { class: "tag", text: fmt(p.blur_px, 2) + " px" }) : null,
       al?.ok ? el("span", { class: "grp " + (p.group ? "" : "none"), text: p.group || "×" }) : null);
-    grid.append(b);
+    thumbs.append(b);
   }
-  photosCard.append(grid);
+  photosCard.append(thumbs);
   left.append(photosCard);
 
   // Étapes
@@ -1042,10 +1055,9 @@ async function objectView(id) {
 
   const sc = o.optimize?.scale;
   step(5, "Finition", stepClass(st.optimize),
-    el("span", {}, o.optimize ? `${fmt(o.optimize.triangles[0], 0)} → ${fmt(o.optimize.triangles[1], 0)} triangles (jeu) · ${sc?.known ? `échelle réelle (${sc.basis} = ${sc.metres} m)` : "échelle inconnue"}`
+    el("span", {}, o.optimize ? `${fmt(o.optimize.triangles[0], 0)} → ${fmt(o.optimize.triangles[1], 0)} triangles (jeu) · ${sc?.known ? `échelle réelle (${sc.basis} = ${fmt(sc.metres, 3)} m)` : "échelle inconnue"}`
       : "nettoyage, mise à l'échelle, version jeu allégée, aperçu",
-      o.measures?.length ? el("span", { class: "measures" }, ` · ${o.measures.length} mesure(s) gardée(s) : `,
-        o.measures.map(m => `${fmt(m.result_m, 3)} m (${m.how === "3d" ? "règle 3D" : m.what})`).join(", ")) : null),
+      o.measures?.length ? measuresNote(o.measures, sc) : null),
     runForm([
       el("label", {}, "Hauteur réelle", el("input", { type: "number", name: "height", step: "0.001", min: "0.001", placeholder: "m" })),
       el("label", {}, "ou plus grande dimension", el("input", { type: "number", name: "longest", step: "0.001", min: "0.001", placeholder: "m" })),
@@ -1079,21 +1091,62 @@ async function objectView(id) {
     nextKey === "publish");
 
   right.append(el("div", { class: "card" }, el("h3", { text: "Étapes" }), steps));
-  if (o.files.high) right.append(blenderCard({ high: `workspace/${id}/export/model_high.glb`,
+  const tail = [];
+  if (o.files.high) tail.push(blenderCard({ high: `workspace/${id}/export/model_high.glb`,
     game: o.files.game ? `workspace/${id}/export/model_game.glb` : null }));
-  if (o.export) right.append(metaCard(o.export));
-  if (o.export) right.append(buggyCard((o.export.adapters || {})["3d_buggy"], `workspace/${id}/export`, { id },
+  if (o.export) tail.push(metaCard(o.export));
+  if (o.export) tail.push(buggyCard((o.export.adapters || {})["3d_buggy"], `workspace/${id}/export`, { id },
     !(o.export.measured && o.export.scale?.known)));
-  if (o.export) right.append(placeCard(o.export.location, (o.export.adapters || {})["3d_buggy"], { id }, o.export.place));
-  jumpBar(right);
+  if (o.export) tail.push(placeCard(o.export.location, (o.export.adapters || {})["3d_buggy"], { id }, o.export.place, s.sent));
+  right.append(...tail);
+  balanceColumns(grid, left, right, tail);
+  jumpBar(grid);
   return wrap;
 }
 
-// Raccourcis en tête de la colonne de droite : une fiche finie y empile cinq cartes.
-function jumpBar(col) {
-  const cards = [...col.children].filter(c => c.querySelector("h3"));
-  if (cards.length < 3) return;
-  col.prepend(el("nav", { class: "jump", "aria-label": "Aller à" }, cards.map(c =>
+// Équilibre les deux colonnes d'une fiche : la vue 3D et les photos restent à gauche, les étapes à droite, et les
+// cartes suivantes (Blender, fiche, recette, position) se partagent en gardant leur ordre : les premières sous les
+// étapes, les autres sous les photos, au point de coupe qui égalise le mieux les deux hauteurs. Refait quand la
+// largeur change ; en une seule colonne (fenêtre étroite), tout reprend l'ordre de lecture sous les étapes.
+function balanceColumns(grid, left, right, tail) {
+  if (!tail.length) return;
+  let lastWidth = null;
+  const run = () => {
+    if (!grid.isConnected) return;
+    const w = grid.clientWidth;
+    if (w === lastWidth) return;
+    lastWidth = w;
+    right.append(...tail);
+    if (left.getBoundingClientRect().top !== right.getBoundingClientRect().top) return;
+    let best = tail.length, bestGap = Infinity;
+    for (let k = tail.length; k >= 0; k--) {
+      right.append(...tail.slice(0, k)); left.append(...tail.slice(k));
+      const gap = Math.abs(left.offsetHeight - right.offsetHeight);
+      if (gap < bestGap - 1) { best = k; bestGap = gap; }
+    }
+    right.append(...tail.slice(0, best)); left.append(...tail.slice(best));
+  };
+  requestAnimationFrame(run);
+  const ro = new ResizeObserver(() => grid.isConnected ? requestAnimationFrame(run) : ro.disconnect());
+  ro.observe(grid);
+}
+
+// Mesures gardées, en une ligne : nombre, moyenne, étendue ; le détail au survol.
+function measuresNote(list, sc) {
+  const v = list.map(m => m.result_m).filter(x => x > 0);
+  if (!v.length) return null;
+  const mean = v.reduce((a, b) => a + b, 0) / v.length;
+  const kept = sc?.known && sc.metres != null && Math.abs(sc.metres - mean) / mean > 0.005 ? ` ; retenu : ${fmt(sc.metres, 3)} m` : "";
+  return el("span", { class: "measures", title: list.map(m => `${fmt(m.result_m, 3)} m · ${m.how === "3d" ? "règle 3D" : `${m.what || ""} · ${m.ref_label || ""}`}`).join("\n") },
+    ` · ${v.length} mesure(s) gardée(s) : moyenne ${fmt(mean, 3)} m` + (v.length > 1 ? ` (de ${fmt(Math.min(...v), 3)} à ${fmt(Math.max(...v), 3)})` : "") + kept);
+}
+
+// Raccourcis au-dessus des deux colonnes : une fiche finie compte six cartes. Une carte peut changer de colonne
+// (balanceColumns) : on la retrouve par son titre, pas par sa place.
+function jumpBar(grid) {
+  const cards = [...grid.querySelectorAll(":scope > div > .card")].filter(c => c.querySelector("h3"));
+  if (cards.length < 4) return;
+  grid.before(el("nav", { class: "jump", "aria-label": "Aller à" }, cards.map(c =>
     el("button", { type: "button", text: c.querySelector("h3").textContent.replace(/ pour 3D Buggy| et éditeur de circuits|Dans la /, ""),
       onclick: () => c.scrollIntoView({ behavior: "smooth", block: "start" }) }))));
 }
@@ -1188,7 +1241,7 @@ function generatedView(g) {
         blenderCard(g.files),
         publishCard({ path: g.path }, g.published, g.name, "Le modèle entre dans la bibliothèque marqué « généré par IA, non mesuré », sans échelle."),
         buggyCard(g.buggy, `${g.path}/export`, { path: g.path }, true),
-        placeCard(g.location, g.buggy, { path: g.path }, g.place),
+        placeCard(g.location, g.buggy, { path: g.path }, g.place, g.sent),
         el("div", { class: "card" }, el("h3", { text: "Photos détourées données au moteur" }),
           el("div", { class: "inputs" }, g.inputs.map(p => el("img", { src: dataUrl(p), alt: "", loading: "lazy" })))))));
 }
@@ -1203,7 +1256,7 @@ function libraryView(o) {
       el("span", { class: "pill " + (o.measured ? "ok" : "gen"), text: o.measured ? "mesuré" : "non mesuré" }),
       o.category ? el("span", { class: "pill", text: o.category }) : null),
     el("div", { class: "grid2" },
-      el("div", {}, viewerBlock(models, o.files_url.preview ? dataUrl(o.files_url.preview) : null, { measured: o.scale_known })),
+      el("div", {}, viewerBlock(models, o.files_url.preview ? dataUrl(o.files_url.preview) : null, { measured: o.scale_known, groundHeight: o.height_above_ground ?? null })),
       el("div", { class: "card" }, el("h3", { text: "Dans la bibliothèque" }), el("dl", { class: "kv" },
         el("dt", { text: "Lieu" }), el("dd", { text: o.place?.city ? [o.place.commune, o.place.city, o.place.province, o.place.country].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ") : "inconnu" }),
         o.name_source ? el("dt", { text: "Nom" }) : null, o.name_source ? el("dd", { text: `d'après ${o.name_source}` }) : null,
@@ -1283,10 +1336,10 @@ function importedView(m) {
           el("button", { type: "button", text: "Réimporter le fichier d'origine", title: "Après l'avoir retouché et enregistré dans Blender", onclick: () => reimport(m) })] : []),
         godotOk ? publishCard({ path: m.path }, m.published, m.name) : null,
         buggyCard(m.buggy, `${m.path}/export`, { path: m.path }, !known),
-        placeCard(m.location, m.buggy, { path: m.path }, m.place))));
+        placeCard(m.location, m.buggy, { path: m.path }, m.place, m.sent))));
 }
 // Place de l'objet sur la Terre (GPS des photos, OpenStreetMap, saisie) et envoi à l'éditeur de circuits.
-function placeCard(L, b, body, P) {
+function placeCard(L, b, body, P, sent) {
   const card = el("div", { class: "card" }, el("h3", { text: "Position et éditeur de circuits" }));
   L = L || {};
   const has = L.lat != null;
@@ -1332,6 +1385,7 @@ function placeCard(L, b, body, P) {
     card.append(el("p", { class: "recipe-note", text: "Pour l'envoyer à l'éditeur de circuits, faire d'abord la recette 3D Buggy." }));
     return card;
   }
+  if (sent) card.append(sentLine(sent));
   card.append(el("p", { class: "recipe-note", text: "« Envoyer » dépose la recette, la position et les images dans la boîte de dépôt de l'éditeur de circuits, sur cet ordinateur. Comme monument, l'éditeur le pose de lui-même sur tout circuit qui passe à moins de 150 m ; sinon, la recette entre seule dans sa bibliothèque." }),
     runForm([el("label", {}, el("input", { type: "checkbox", name: "monument", checked: has, disabled: !has }), "monument fixe, à poser à sa place")],
       { text: "Envoyer à l'éditeur de circuits", primary: true },
@@ -1345,6 +1399,15 @@ function placeCard(L, b, body, P) {
       el("pre", { class: "mono", style: "white-space:pre-wrap;font-size:12px;margin:8px 0", text: line }), el("div", { class: "buttons" }, copy)));
   }
   return card;
+}
+
+// Dernier envoi à l'éditeur de circuits : révision, date, et si l'éditeur l'a pris.
+function sentLine(s) {
+  const d = x => x ? new Date(x).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "?";
+  const cls = s.status === "taken" ? "ok" : s.status === "refused" ? "crit" : "warn";
+  const what = s.status === "taken" ? `pris par l'éditeur le ${d(s.answered)}` : s.status === "refused" ? `refusé par l'éditeur le ${d(s.answered)}` : "pas encore pris par l'éditeur";
+  return el("p", { class: `banner ${cls}`, style: "font-size:13px" }, el("b", { text: `Révision ${s.revision} envoyée le ${d(s.made)}` }), ` : ${what}.`,
+    s.note ? el("span", { class: "muted" }, ` « ${s.note} »`) : null);
 }
 
 async function mountDisk() {
@@ -1507,8 +1570,9 @@ const mSeg = () => mDlg.querySelector("input[name=m-seg]:checked").value;
 const mLen = s => s.length === 2 ? Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]) : null;
 function mRefs() {
   const out = [];
-  for (const o of S.library.objects) if (o.scale_known && o.size) {
-    out.push({ label: `${o.name || o.id} : hauteur totale ${fmt(o.size.y, 3)} m`, m: o.size.y, kind: "height" });
+  for (const o of S.library.objects) if (o.scale_known && o.size && o.id !== M.id) {   // pas l'objet mesuré lui-même
+    const h = o.height_above_ground ?? o.size.y;     // la boîte peut être coupée au ras du sol (bas des pneus)
+    out.push({ label: `${o.name || o.id} : hauteur totale ${fmt(h, 3)} m`, m: h, kind: "height" });
     out.push({ label: `${o.name || o.id} : longueur ${fmt(Math.max(o.size.x, o.size.z), 3)} m`, m: Math.max(o.size.x, o.size.z), kind: "ground" });
   }
   out.push({ label: "Autre longueur connue…", m: null });
@@ -1622,7 +1686,9 @@ function mList() {
   M.meanWhat = what;
   const mean = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
   $("#m-mean").textContent = !vals.length ? "" : vals.length === 1 ? `Une mesure : ${fmt(mean, 3)} m (en faire 2 ou 3 autres)`
-    : `Moyenne de ${vals.length} mesures : ${fmt(mean, 3)} m (de ${fmt(Math.min(...vals), 3)} à ${fmt(Math.max(...vals), 3)}, ±${fmt(50 * (Math.max(...vals) - Math.min(...vals)) / mean, 1)} %)`;
+    : `Moyenne de ${vals.length} mesures : ${fmt(mean, 3)} m (de ${fmt(Math.min(...vals), 3)} à ${fmt(Math.max(...vals), 3)}, ±${fmt(50 * (Math.max(...vals) - Math.min(...vals)) / mean, 1)} %)`
+      + (50 * (Math.max(...vals) - Math.min(...vals)) / mean > 8
+        ? ". Mesures dispersées : retirer celles d'une petite référence (pneu) ou d'un clic douteux." : "");
   $("#m-use").disabled = mean == null || !M.onUse;
   M.mean = mean;
 }

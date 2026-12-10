@@ -216,7 +216,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <p class="eyebrow">Suivi du projet</p>
   <h1>Chantrea 3D Factory</h1>
   <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
-  <p class="stamp">Mis à jour le <b id="maj">5 décembre 2026, après-midi</b>. Étape en cours : <b id="etape">phase 4 ; l'interface fait toute la chaîne sans terminal</b>.</p>
+  <p class="stamp">Mis à jour le <b id="maj">10 décembre 2026, soir</b>. Étape en cours : <b id="etape">phase 4 ; premier aller-retour réel fait : le rond-point est dans 3D Buggy</b>.</p>
 </header>
 
 <section id="phases" aria-label="Phases">
@@ -235,6 +235,12 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Fait</h3>
       <ul id="fait">
+        <li><b>Fiches équilibrées</b> (10 décembre, soir) : les cartes du bas se partagent entre les deux colonnes selon leur hauteur, au lieu de s'empiler à droite ; raccourcis au-dessus des deux colonnes. Sur le rond-point, l'écart passe de 2 050 à 430 px. 103 tests réussis.</li>
+        <li><b>Révision 2 prise par l'éditeur</b> le 10 décembre à 20 h 37 : le rond-point à 4,77 m est dans le circuit test5, à la place de la révision 1.</li>
+        <li><b>Interface plus lisible</b> (10 décembre) : barre de raccourcis opaque, hauteurs comptées depuis le sol dans la vue 3D et la règle, mesures résumées en une ligne, <b>état du dernier envoi à l'éditeur</b> (pris ou pas encore), essais rangés à part. 103 tests réussis.</li>
+        <li><b>Rond-point refait à 4,77 m</b> (10 décembre, à ton accord) : finition, contrôle Godot, recette de 185 pièces construite par le jeu, publication, <b>révision 2 envoyée</b> à l'éditeur et poussée sur le dépôt privé. Nom et position OpenStreetMap gardés (l'export les perdait après une finition : corrigé). 102 tests réussis.</li>
+        <li><b>Rond-point fini et dans le jeu</b> (fait par toi dans l'interface le 6 décembre, sans terminal) : mesuré sur la photo du scooter située dans le modèle, mis à l'échelle (4,98 m de haut), recette 3D Buggy de 185 pièces, publié, envoyé ; l'éditeur l'a pris et posé sur le circuit test5.</li>
+        <li><b>Défaut corrigé le 10 décembre</b> : la hauteur de référence du scooter était celle de sa boîte (1,032 m, bas des pneus coupé avec le sol) au lieu de 1,076 m. Toute mesure faite avec lui sortait 4 % trop petite. L'interface prévient aussi quand les mesures sont trop dispersées. 101 tests réussis.</li>
         <li><b>Mesure sans erreur de perspective</b> : une photo du scooter est d'abord située dans la reconstruction (environ 16 s). Il suffit ensuite d'y cliquer le pied et le haut du scooter, garé n'importe où près du monument, pour avoir sa hauteur réelle. Vérifié sur deux photos du rond-point : position de l'appareil retrouvée à 0,02 % près, hauteur à 0,01 %. 100 tests réussis.</li>
         <li><b>Vidéos GoPro</b> (environ 12 h sur KODAK, sans GPS) : « Image d'une vidéo… » tire une image 4K <b>redressée</b> d'après le polynôme de l'objectif que la GoPro enregistre, pour générer un modèle ou mesurer. L'import d'un tour filmé redresse aussi l'objectif, et peut couper le guidon et les mains. Essai sur la balade de Kampot : on ne peut pas modéliser un monument croisé en roulant. 93 tests réussis.</li>
         <li><b>Boîte de dépôt de l'éditeur de circuits</b> : dossier réservé sur KODAK, dépôt git avec copie privée sur GitHub (<code>stefan-cambodia/editeur-circuits-depot</code>). Chaque envoi y est commité et poussé.</li>
@@ -294,11 +300,9 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Prochaine étape</h3>
       <ul id="ensuite">
-        <li><b>6 décembre au matin, rond-point</b> : 5 ou 6 photos du côté manquant, puis 3 ou 4 avec le scooter garé à 1 ou 2 m du socle, prises comme celles du tour (guide : <code>docs/GUIDE_PRISE_DE_VUE.md</code>). Ensuite reconstruction, finition sans échelle, mesure de la hauteur sur les photos du scooter situées dans le modèle, finition à l'échelle, recette, publication, envoi à l'éditeur de circuits.</li>
-        <li><b>Éditeur de circuits</b> : la boîte de dépôt est prête sur KODAK, et chaque envoi est gardé dans un dépôt privé sur GitHub. Ses étapes 31 et 32 sont à lancer.</li>
+        <li><b>Côté manquant du rond-point</b> : toujours pas photographié (22 photos).</li>
         <li><b>Outils</b> :
           <ul>
-            <li>mesure sur photo sans erreur de perspective ;</li>
             <li>découpe d'un objet parasite dans la vue 3D ;</li>
             <li>coût réel des calculs en batterie ;</li>
             <li>vraie vidéo de téléphone ;</li>
@@ -311,7 +315,8 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card ask">
       <h3>J'attends de toi</h3>
       <ul id="attente">
-        <li><b>Demain matin</b> : les photos du rond-point (côté manquant, et scooter garé près du socle).</li>
+        <li><b>Rond-point</b> : le côté manquant reste à photographier.</li>
+        <li><b>Interface</b> : la relancer (<code>./chantrea-3d-gui --stop</code>, puis le menu) pour voir les changements du 10 décembre.</li>
                 <li><b>GitHub</b> : tout est poussé le 5 décembre au soir (<code>da10d79</code>) ; je ne pousse que sur ta demande.</li>
       </ul>
     </div>
@@ -323,12 +328,12 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <div class="tiles">
     <div class="tile ok">
       <span class="label">Disque interne, libre</span>
-      <span class="value" id="nvme-libre">114 Gio</span>
-      <span class="sub">sur 954 Gio, relevé le 4/12. 15 Gio au début de l'audit.</span>
+      <span class="value" id="nvme-libre">161 Gio</span>
+      <span class="sub">sur 954 Gio, relevé le 10/12. 15 Gio au début de l'audit.</span>
     </div>
     <div class="tile ok">
       <span class="label">Disque externe, libre</span>
-      <span class="value" id="ext-libre">482 Gio</span>
+      <span class="value" id="ext-libre">351 Gio</span>
       <span class="sub">sur 932 Gio. exFAT, 100 Mo/s mesurés.</span>
     </div>
     <div class="tile warn">
@@ -474,6 +479,22 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
 <section id="journal">
   <h2>Journal</h2>
   <ol class="journal" id="journal-lignes">
+    <li>
+      <time datetime="2026-12-10T21:00">10 décembre 2026, 21 h</time>
+      <p>Les deux colonnes d'une fiche se rééquilibrent. L'éditeur a pris la révision 2 du rond-point à 20 h 37.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-10T19:00">10 décembre 2026, soir</time>
+      <p>Passe d'ergonomie sur l'interface : sept défauts relevés sur captures et corrigés. Relancer l'interface pour les voir.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-10T18:25">10 décembre 2026, 18 h 25</time>
+      <p>Rond-point refait à 4,77 m et envoyé en révision 2. L'export garde maintenant le nom et la position OpenStreetMap après une nouvelle finition.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-10T18:10">10 décembre 2026, fin d'après-midi</time>
+      <p>Bilan du 6 décembre : le rond-point est passé par toute la chaîne depuis l'interface et il est dans le jeu. Hauteur de référence du scooter corrigée (1,076 m au lieu de 1,032 m). La galerie montre le rond-point à l'échelle.</p>
+    </li>
     <li>
       <time datetime="2026-12-05T18:30">5 décembre 2026, soir</time>
       <p>Mesure sur photo sans erreur de perspective, prête pour les photos du scooter de demain matin. Les réponses de l'éditeur de circuits sont gardées dans git.</p>

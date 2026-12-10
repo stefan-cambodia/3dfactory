@@ -54,7 +54,13 @@ DESKTOP
 	echo "entrée de menu et icône retirées"
 	exit 0 ;;
 --stop)
-	if running; then kill "$pid" && echo "serveur arrêté (pid $pid)"; else echo "le serveur ne tourne pas"; fi
+	if running; then
+		kill "$pid"
+		# attendre la fin du serveur : sinon un démarrage aussitôt après le croit encore là
+		i=0
+		while kill -0 "$pid" 2>/dev/null && [ $i -lt 50 ]; do i=$((i + 1)); sleep 0.1; done
+		echo "serveur arrêté (pid $pid)"
+	else echo "le serveur ne tourne pas"; fi
 	exit 0 ;;
 esac
 

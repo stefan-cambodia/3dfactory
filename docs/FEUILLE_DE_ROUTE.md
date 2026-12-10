@@ -1,27 +1,29 @@
 # Feuille de route de Chantrea 3D Factory
 
-Mise à jour le 5 décembre 2026. Ce qui est fait est dans `docs/JOURNAL.md` ; cette page dit ce qui vient, dans l'ordre.
+Mise à jour le 10 décembre 2026. Ce qui est fait est dans `docs/JOURNAL.md` ; cette page dit ce qui vient, dans l'ordre.
 
-## Maintenant : le rond-point au globe (6 décembre au matin)
+## Fait le 6 décembre : le rond-point au globe
+
+Fait par toi dans l'interface : photo du scooter située dans le modèle, hauteur mesurée, finition à 4,98 m, recette 3D Buggy de 185 pièces, publication, envoi ; l'éditeur l'a pris et posé sur le circuit test5. Galerie mise à jour le 10 décembre.
+
+## Maintenant : finir le rond-point
 
 | # | Étape | Qui | État |
 |---|---|---|---|
-| 1 | Photos, d'après `docs/GUIDE_PRISE_DE_VUE.md` : 5 ou 6 pour le côté manquant (entre 07:16:40 et 07:17:00, sans le scooter), puis 3 ou 4 avec le scooter garé contre le socle | toi | prévu demain matin |
-| 2 | « Ajouter des photos… » (côté manquant), puis alignement et reconstruction, environ 20 min | interface | prêt |
-| 3 | Finition sans échelle, puis « 📐 Mesurer sur une photo… » avec les photos du scooter, **situées dans le modèle** : hauteur réelle par la moyenne de 3 ou 4 mesures, sans erreur de perspective | interface | prêt (mesure située depuis le 5 décembre au soir) |
-| 4 | Finition à l'échelle, export, recette 3D Buggy, publication | interface | prêt |
-| 5 | Envoi à l'éditeur de circuits | interface | prêt (dossier retenu sur KODAK) |
-| 6 | Galerie « Modèles Chantrea » avec le rond-point à l'échelle | moi | après 4 |
+| 1 | Hauteur revue le 10 décembre : 4,77 m (rétroviseurs seuls, référence du scooter corrigée à 1,076 m), contre 4,98 m. Finition, recette, publication, révision 2 envoyée | moi | **fait le 10 décembre** |
+| 1 bis | ~~Prendre la révision 2 dans l'éditeur de circuits~~ | toi, session de l'éditeur | **fait** le 10/12 à 20 h 37 (test5) |
+| 2 | Côté manquant (entre 07:16:40 et 07:17:00) : 5 ou 6 photos, puis « Ajouter des photos… » et reconstruction ; 2 ou 3 autres photos du scooter garé près du socle affineraient la hauteur | toi, puis l'interface | quand tu repasses |
 
 ## Ensuite : avec l'éditeur de circuits
 
 7. **Dossier de dépôt** : `/run/media/stefan/KODAK/editeur-circuits-depot/` est **retenu** ; c'est un dossier du disque externe réservé aux paquets. **Git** : la Factory fait un commit et pousse après chaque envoi si ce dossier est un dépôt git. Le dépôt est créé (privé : `stefan-cambodia/editeur-circuits-depot`).
 8. **Étapes 31 et 32 de l'éditeur** (recevoir les paquets, recaler sur OpenStreetMap) : sur `main` du site, à lancer par toi dans la session de l'éditeur. Les cas d'essai partagés (`tests/cases/geo/`) tiennent les deux codes au même point.
-9. Premier aller-retour réel : rond-point envoyé, pris par l'éditeur, posé sur un circuit de Kampot.
+9. ~~Premier aller-retour réel~~ : **fait le 6 décembre** (rond-point posé sur le circuit test5).
 
 ## Puis : les outils de la Factory
 
-10. ~~Mesure sur photo sans erreur de perspective~~ : **faite le 5 décembre**. Reste à l'essayer sur les vraies photos du scooter, demain matin.
+10. ~~Mesure sur photo sans erreur de perspective~~ : **faite le 5 décembre**, essayée le 6 sur une vraie photo du scooter ; hauteur de référence corrigée le 10.
+10 bis. ~~Ergonomie de l'interface~~ : **passe faite le 10 décembre** (barre de raccourcis, hauteurs, mesures, état des envois, essais rangés). Les deux colonnes d'une fiche se rééquilibrent depuis le même soir.
 11. **Découpe dans la vue 3D** : retirer d'un modèle un passant, un véhicule ou un bout de décor avec une boîte, sans passer par Blender.
 12. **Coût réel des calculs en batterie** : chaque calcul note la batterie au début et à la fin depuis le 5 décembre. Au bout de quelques reconstructions, les estimations de la fiche deviennent des mesures.
 13. **Vraie vidéo** : l'entrée vidéo n'est essayée que sur une vidéo de synthèse. Un tour filmé à la GoPro (redressement en place depuis le 5 décembre) ou au téléphone reste à faire.
@@ -37,5 +39,5 @@ Mise à jour le 5 décembre 2026. Ce qui est fait est dans `docs/JOURNAL.md` ; c
 
 ## En attente de toi
 
-- GitHub : tout est poussé le 5 décembre au soir (`da10d79`). Je ne commite et ne pousse que sur ta demande.
+- GitHub : poussé le 5 décembre au soir (`425e0ab`) ; les corrections du 10 décembre ne sont pas encore commitées. Je ne commite et ne pousse que sur ta demande.
 - Les décisions du projet de contributions (15), quand tu veux.
