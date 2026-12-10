@@ -39,5 +39,5 @@ Fait par toi dans l'interface : photo du scooter située dans le modèle, hauteu
 
 ## En attente de toi
 
-- GitHub : travail du 10 décembre poussé le 11 (`c77e39a`). Je ne commite et ne pousse que sur ta demande.
+- GitHub : tout est poussé, découpe comprise (`67fb3e5`, 11 décembre). Je ne commite et ne pousse que sur ta demande.
 - Les décisions du projet de contributions (15), quand tu veux.

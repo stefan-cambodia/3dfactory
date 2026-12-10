@@ -30,7 +30,7 @@ Essai :
 - résultat : le monument seul, 2 m de haut, échelle reprise ; la boîte a suivi le modèle recentré ;
 - aucune erreur de page ; serveur d'essai (port 8799) arrêté, données d'essai supprimées.
 
-**109 tests réussis, 1 sauté.**
+**109 tests réussis, 1 sauté.** Poussé sur GitHub à ta demande (`67fb3e5`, sur `main`), après vérification qu'aucune position ni donnée personnelle n'y entrait.
 
 Effet de bord : aucun sur les vrais modèles. Ton interface (port 8765) doit être relancée pour avoir l'outil.
 
