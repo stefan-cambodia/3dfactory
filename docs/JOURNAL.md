@@ -4,7 +4,14 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
-## 2026-12-10, soir — Colonnes des fiches rééquilibrées
+## 2026-12-11 — Envoi sur GitHub
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.** Demande : « commite et pousse sur GitHub ».
+
+Avant l'envoi, le diff a été fouillé : coordonnées, identifiants OpenStreetMap, nom, adresse, chemins personnels. Deux lignes de ce journal ont été rendues neutres : l'identifiant OpenStreetMap du rond-point (il donne sa position exacte) et le chemin d'une photo dans le dossier de téléchargements. Commit `c77e39a` sur `main`, poussé sur `stefan-cambodia/3dfactory` ; puis cette note, la feuille de route et le suivi dans un second commit.
+
+---
+
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.** Demande : « oui, rééquilibre les colonnes ».
 
