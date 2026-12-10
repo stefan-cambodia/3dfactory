@@ -6,6 +6,7 @@
     chantrea-3d analyze <id>                                    rapport de qualité des photos
     chantrea-3d reconstruct <id>                                alignement, maillage, détourage du sol, texture
     chantrea-3d optimize <id> [--height 0.35 | --longest 1.2]   finition Blender ; dimension réelle en mètres
+    chantrea-3d crop <id> [--remove x0,y0,z0,x1,y1,z1] [--keep …] [--clear]   découpe par boîtes, appliquée à la finition
     chantrea-3d export <id> [--name "Nom lisible"]              contrôle Godot et metadata.json
     chantrea-3d publish <id> [--category mobilier]              ajout à la bibliothèque générique
     chantrea-3d recipe <id ou dossier> [--height 2.4]          adaptateur 3D Buggy : recette de pièces simples
@@ -353,6 +354,50 @@ def cmd_optimize(cfg: dict, a) -> int:
         print(f"taille : {x:.3f} × {y:.3f} × {z:.3f} en unités de la reconstruction. L'échelle réelle est inconnue : "
               "relancer avec --height <mètres> ou --longest <mètres> pour la fixer.")
     print(f"suite : chantrea-3d export {a.id}")
+    return 0
+
+
+# ------------------------------------------------------------------------------------------------------------ crop
+def cmd_crop(cfg: dict, a) -> int:
+    """Boîtes de découpe, dans le repère du modèle fini (mètres si l'échelle est connue, Y vers le haut, sol à 0).
+
+    Sans option : les montre. --remove / --keep : ajoute des boîtes ; --clear : les retire toutes. La découpe
+    s'applique à la prochaine finition (chantrea-3d optimize), sur le maillage d'origine.
+    """
+    from processing.optimization import crop
+
+    _guard(cfg, a, heavy=False)
+    report, _path, work = _report(cfg, a.id, "optimize")
+    st = crop.state(work, report)
+    boxes = [] if a.clear else list(st["boxes"])
+    for mode, specs in (("remove", a.remove or []), ("keep", a.keep or [])):
+        for spec in specs:
+            try:
+                v = [float(x) for x in spec.split(",")]
+            except ValueError:
+                raise Stop(f"boîte illisible : {spec!r} (attendu x0,y0,z0,x1,y1,z1)")
+            if len(v) != 6:
+                raise Stop(f"boîte illisible : {spec!r} (attendu x0,y0,z0,x1,y1,z1)")
+            boxes.append({"mode": mode, "min": [min(v[i], v[i + 3]) for i in range(3)],
+                          "max": [max(v[i], v[i + 3]) for i in range(3)]})
+    if a.clear or a.remove or a.keep:
+        try:
+            st = crop.save_view_boxes(work, report, boxes)
+        except ValueError as exc:
+            raise Stop(str(exc))
+    if st["stale"]:
+        print(st["stale"])
+    word = {"remove": "retirer", "keep": "garder"}
+    for i, b in enumerate(st["boxes"], 1):
+        lo, hi = b["min"], b["max"]
+        print(f"{i}. {word[b['mode']]} : x {lo[0]:.3f} à {hi[0]:.3f}, y {lo[1]:.3f} à {hi[1]:.3f}, "
+              f"z {lo[2]:.3f} à {hi[2]:.3f}")
+    if not st["boxes"]:
+        print("aucune boîte de découpe")
+    if m := st["in_model"]:
+        print(f"modèle actuel : {m['faces_removed']} faces retirées par {m['boxes']} boîte(s)")
+    if st["pending"]:
+        print(f"suite : chantrea-3d optimize {a.id} (avec la même --height) pour appliquer la découpe")
     return 0
 
 
@@ -812,6 +857,12 @@ def main(argv: list[str] | None = None) -> int:
     optimize_options(p)
     p.add_argument("--force", action="store_true", help="passer outre la mémoire juste")
     p.set_defaults(func=cmd_optimize)
+    p = sub.add_parser("crop", help="découpe par boîtes (passant, véhicule, décor), appliquée à la finition")
+    p.add_argument("id")
+    p.add_argument("--remove", action="append", metavar="x0,y0,z0,x1,y1,z1", help="retirer ce que la boîte contient")
+    p.add_argument("--keep", action="append", metavar="x0,y0,z0,x1,y1,z1", help="ne garder que ce que la boîte contient")
+    p.add_argument("--clear", action="store_true", help="retirer toutes les boîtes")
+    p.set_defaults(func=cmd_crop)
     p = sub.add_parser("export", help="contrôle Godot et metadata.json")
     p.add_argument("id")
     p.add_argument("--name", help="nom lisible de l'objet")

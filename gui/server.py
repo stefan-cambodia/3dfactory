@@ -35,6 +35,7 @@ sys.path.insert(0, str(ROOT))
 
 from processing import preflight, settings  # noqa: E402
 from processing import model_import  # noqa: E402
+from processing.optimization import crop  # noqa: E402
 from processing.image_analysis import importer  # noqa: E402
 
 PAGE = Path(__file__).resolve().parent / "index.html"
@@ -429,8 +430,18 @@ def object_detail(cfg: dict, object_id: str) -> dict:
         "published": published,
         "measures": (_read(work / MEASURES) or {}).get("measures", []),
         "situate": situate_problem(work),
+        "crop": crop.state(work, report),
         "files": files,
     }
+
+
+def save_crop(cfg: dict, body: dict) -> dict:
+    """Boîtes de découpe tracées dans la vue 3D, sur le GLB actuel ; la finition suivante les applique."""
+    object_id = str(body.get("id") or "")
+    work = cfg["paths"]["workspace"] / object_id
+    if not ID_RE.match(object_id) or not work.is_dir():
+        raise ValueError("objet inconnu")
+    return crop.save_view_boxes(work, _read(work / "report.json") or {}, body.get("boxes"))
 
 
 def generated_models(cfg: dict) -> list[dict]:
@@ -1014,6 +1025,11 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 return self._json((situate if url.path == "/api/situate" else measure_situated)(cfg, body))
             except (ValueError, TypeError, OSError, subprocess.SubprocessError) as exc:
+                return self._error(400, str(exc))
+        if url.path == "/api/crop":
+            try:
+                return self._json(save_crop(cfg, body))
+            except (ValueError, TypeError, KeyError, OSError) as exc:
                 return self._error(400, str(exc))
         if url.path == "/api/measures":
             try:

@@ -248,6 +248,18 @@ nav.jump { position: sticky; top: -18px; z-index: 2; display: flex; flex-wrap: w
 nav.jump button { padding: 3px 10px; font-size: 12.5px; border-radius: 999px; }
 form.flash { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 6px; transition: outline-color .3s; }
 .measures { color: var(--muted); }
+.croppanel { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 10px 12px;
+  margin-bottom: 10px; font-size: 13px; display: grid; gap: 8px; }
+.croppanel .boxes { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.croppanel .boxes button { padding: 2px 10px; font-size: 12.5px; border-radius: 999px; }
+.croppanel .boxes button[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.croppanel .boxes button.remove { border-left: 4px solid #d9480f; }
+.croppanel .boxes button.keep { border-left: 4px solid #0a6a73; }
+.croppanel .axis { display: grid; grid-template-columns: 104px minmax(0, 1fr) minmax(0, 1fr) 128px; gap: 8px; align-items: center; }
+.croppanel .axis input { width: 100%; }
+.croppanel .axis output { font: 12px var(--mono); color: var(--muted); text-align: right; }
+.croppanel .row { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+.croppanel .row .grow { flex: 1; color: var(--muted); }
 .measure { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
 .m-stage { position: relative; background: var(--sunk); border-radius: 6px; min-height: 300px; display: grid; place-items: center; }
 .m-stage img { display: block; max-width: 100%; max-height: 68vh; user-select: none; -webkit-user-drag: none; }
@@ -507,6 +519,8 @@ function create(container, onInfo) {
   let model = null, grid = null, alive = true;
   // Règle : deux clics sur le modèle (sans glisser) posent deux points ; leur distance est rendue à onMeasure.
   let measuring = null, marks = [], ruler = null, down = null, markSize = 0.01;
+  // Découpe : aperçu en direct (triangles dont le centre est retiré, même règle que la finition) et boîtes tracées.
+  let picking = null, cut = null;
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
   function clearMarks() {
     for (const m of [...marks, ruler]) if (m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }
@@ -514,12 +528,13 @@ function create(container, onInfo) {
   }
   renderer.domElement.addEventListener("pointerdown", e => { down = [e.clientX, e.clientY]; });
   renderer.domElement.addEventListener("pointerup", e => {
-    if (!measuring || !model || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
+    if (!(measuring || picking) || !model || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 4) return;
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
     ray.setFromCamera(ndc, camera);
     const hit = ray.intersectObject(model, true)[0];
     if (!hit) return;
+    if (picking) return picking(hit.point.toArray());
     if (marks.length >= 2) clearMarks();
     const dot = new THREE.Mesh(new THREE.SphereGeometry(markSize, 16, 12),
       new THREE.MeshBasicMaterial({ color: marks.length ? 0xd9480f : 0x0a6a73, depthTest: false }));
@@ -549,7 +564,67 @@ function create(container, onInfo) {
     requestAnimationFrame(loop);
   })();
 
+  function cropStop() {
+    if (!cut) return;
+    for (const m of cut.meshes) m.mesh.geometry.setIndex(m.index);
+    for (const h of cut.helpers) { scene.remove(h); h.geometry.dispose(); h.material.dispose(); }
+    cut = null; picking = null;
+  }
+  function cropStart(onPick) {
+    cropStop();
+    if (!model) return null;
+    model.updateMatrixWorld(true);
+    const meshes = [], v = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3();
+    let total = 0;
+    model.traverse(o => {
+      if (!o.isMesh) return;
+      const g = o.geometry, pos = g.attributes.position;
+      const index = g.index || new THREE.BufferAttribute(Uint32Array.from({ length: pos.count }, (_, i) => i), 1);
+      const n = index.count / 3, centres = new Float32Array(n * 3);
+      for (let t = 0; t < n; t++) {
+        v.fromBufferAttribute(pos, index.getX(3 * t)); a.fromBufferAttribute(pos, index.getX(3 * t + 1));
+        b.fromBufferAttribute(pos, index.getX(3 * t + 2));
+        v.add(a).add(b).multiplyScalar(1 / 3).applyMatrix4(o.matrixWorld);
+        centres.set([v.x, v.y, v.z], 3 * t);
+      }
+      meshes.push({ mesh: o, index: g.index, full: index, centres });
+      total += n;
+    });
+    cut = { meshes, helpers: [], total };
+    picking = onPick;
+    renderer.domElement.style.cursor = "crosshair";
+    const box = new THREE.Box3().setFromObject(model);
+    return { min: box.min.toArray(), max: box.max.toArray(), triangles: total };
+  }
+  // boxes : [{mode: "remove"|"keep", min, max}] dans le repère du modèle ; selected : celle qu'on règle.
+  function cropPreview(boxes, selected) {
+    if (!cut) return 0;
+    const inside = (bx, x, y, z) => x >= bx.min[0] && x <= bx.max[0] && y >= bx.min[1] && y <= bx.max[1] && z >= bx.min[2] && z <= bx.max[2];
+    const keeps = boxes.filter(bx => bx.mode === "keep"), removes = boxes.filter(bx => bx.mode === "remove");
+    let hidden = 0;
+    for (const m of cut.meshes) {
+      const c = m.centres, n = c.length / 3, out = [];
+      for (let t = 0; t < n; t++) {
+        const x = c[3 * t], y = c[3 * t + 1], z = c[3 * t + 2];
+        let keep = keeps.length ? keeps.some(bx => inside(bx, x, y, z)) : true;
+        if (keep && removes.some(bx => inside(bx, x, y, z))) keep = false;
+        if (keep) out.push(m.full.getX(3 * t), m.full.getX(3 * t + 1), m.full.getX(3 * t + 2)); else hidden++;
+      }
+      m.mesh.geometry.setIndex(out);
+    }
+    for (const h of cut.helpers) { scene.remove(h); h.geometry.dispose(); h.material.dispose(); }
+    cut.helpers = boxes.map((bx, i) => {
+      const h = new THREE.Box3Helper(new THREE.Box3(new THREE.Vector3(...bx.min), new THREE.Vector3(...bx.max)),
+        bx.mode === "keep" ? 0x0a6a73 : 0xd9480f);
+      h.material.depthTest = false; h.material.transparent = true; h.material.opacity = i === selected ? 1 : 0.45;
+      h.renderOrder = 8; scene.add(h);
+      return h;
+    });
+    return hidden;
+  }
+
   function clear() {
+    cropStop();
     for (const obj of [model, grid]) {
       if (!obj) continue;
       scene.remove(obj);
@@ -596,6 +671,8 @@ function create(container, onInfo) {
       });
     },
     measure(onMeasure) { measuring = onMeasure; clearMarks(); renderer.domElement.style.cursor = onMeasure ? "crosshair" : ""; },
+    cropStart, cropPreview,
+    cropStop() { cropStop(); renderer.domElement.style.cursor = measuring ? "crosshair" : ""; },
     dispose() { alive = false; clear(); renderer.dispose(); renderer.domElement.remove(); },
   };
 }
@@ -753,9 +830,11 @@ function select(key) {
 
 function disposeViewer() { S.viewer?.dispose(); S.viewer = null; }
 
-function viewerBlock(models, preview, { measured, unitNote, onScale, groundHeight } = {}) {
+function viewerBlock(models, preview, { measured, unitNote, onScale, groundHeight, crop } = {}) {
   // models: [{label, url}] ; preview: url d'image de secours ;
-  // onScale(hauteur_m, mesure) : la règle propose une hauteur réelle tirée d'une distance connue.
+  // onScale(hauteur_m, mesure) : la règle propose une hauteur réelle tirée d'une distance connue ;
+  // crop: {state, onSave(boxes)} : outil de découpe par boîtes (objets de photogrammétrie finis).
+
   const box = el("div", { class: "viewer" });
   const dims = el("div", { class: "dims" });
   const msg = el("div", { class: "msg", text: "Chargement du modèle…" });
@@ -763,7 +842,7 @@ function viewerBlock(models, preview, { measured, unitNote, onScale, groundHeigh
   const rulerBox = el("div", { class: "ruler hidden" });
   box.append(overlay, dims, msg, rulerBox);
   const outer = el("div", {}, box, unitNote ? el("p", { class: "banner warn unit-note", text: unitNote }) : null);
-  let lastInfo = null, rulerBtn = null;
+  let lastInfo = null, rulerBtn = null, cropBtn = null, cropUI = null;
   const u = measured ? "m" : "u";
   // Sommet au-dessus du sol : c'est la hauteur que la finition met à l'échelle, pas celle de la boîte.
   const topOf = info => groundHeight ?? info.size[1];
@@ -806,7 +885,7 @@ function viewerBlock(models, preview, { measured, unitNote, onScale, groundHeigh
       msg.textContent = "Chargement du modèle…"; if (!msg.isConnected) box.append(msg);
       for (const b of overlay.children) if (b.dataset.url) b.setAttribute("aria-pressed", b.dataset.url === m.url ? "true" : "false");
       if (rulerBtn?.getAttribute("aria-pressed") === "true") rulerShow(null);
-      v.load(m.url).then(() => msg.remove(), () => { msg.textContent = "Le modèle ne se charge pas."; });
+      v.load(m.url).then(() => { msg.remove(); cropUI?.restart(); }, () => { msg.textContent = "Le modèle ne se charge pas."; });
     };
     for (const m of models) overlay.append(el("button", { type: "button", "data-url": m.url, onclick: () => show(m), text: m.label }));
     rulerBtn = el("button", { type: "button", class: "tool", "aria-pressed": "false", text: "📏 Mesurer",
@@ -814,10 +893,24 @@ function viewerBlock(models, preview, { measured, unitNote, onScale, groundHeigh
       onclick: () => {
         const on = rulerBtn.getAttribute("aria-pressed") !== "true";
         rulerBtn.setAttribute("aria-pressed", String(on));
+        if (on && cropUI) cropUI.close();
         v.measure(on ? rulerShow : null);
         if (on) rulerShow(null); else rulerBox.classList.add("hidden");
       } });
     overlay.append(rulerBtn);
+    if (crop) {
+      cropBtn = el("button", { type: "button", class: "tool", "aria-pressed": "false", text: "✂ Découper",
+        title: "Retirer un passant, un véhicule ou un bout de décor avec une boîte ; appliqué à la prochaine finition",
+        onclick: () => {
+          if (cropUI) return cropUI.close();
+          if (rulerBtn.getAttribute("aria-pressed") === "true") rulerBtn.click();
+          cropUI = cropPanel(v, crop, u, () => { cropUI = null; cropBtn.setAttribute("aria-pressed", "false"); });
+          if (!cropUI) return;
+          cropBtn.setAttribute("aria-pressed", "true");
+          box.after(cropUI.el);
+        } });
+      overlay.append(cropBtn);
+    }
     show(models[0]);
   };
   if (window.Viewer3D) queueMicrotask(start);
@@ -827,6 +920,100 @@ function viewerBlock(models, preview, { measured, unitNote, onScale, groundHeigh
     setTimeout(() => { if (!done && box.isConnected) { done = true; fallback(); } }, 6000);
   }
   return outer;
+}
+
+// Panneau de découpe, sous la vue 3D. Les boîtes sont dans le repère du modèle affiché (mètres si l'échelle est
+// connue, Y vers le haut, sol à 0) ; le serveur les garde dans celui de la reconstruction (processing/optimization/crop.py).
+function cropPanel(v, crop, u, onClose) {
+  const info = v.cropStart(p => pick(p));
+  if (!info) { toast("Le modèle n'est pas encore chargé."); return null; }
+  let lim = info;
+  const boxes = (crop.state?.boxes || []).map(b => ({ mode: b.mode, min: [...b.min], max: [...b.max] }));
+  let sel = boxes.length ? 0 : -1;
+  const panel = el("div", { class: "croppanel" });
+  const list = el("div", { class: "boxes" });
+  const mode = el("select", { "aria-label": "Ce que fait la boîte" },
+    el("option", { value: "remove", text: "retirer ce qu'elle contient" }), el("option", { value: "keep", text: "ne garder que ce qu'elle contient" }));
+  const status = el("span", { class: "grow" });
+  const AX = [["Gauche–droite", 0], ["Hauteur", 1], ["Avant–arrière", 2]];
+  const sliders = AX.map(([label, a]) => {
+    const lo = el("input", { type: "range", "aria-label": `${label} : de` }), hi = el("input", { type: "range", "aria-label": `${label} : à` });
+    const out = el("output");
+    const row = el("div", { class: "axis" }, el("span", { text: label }), lo, hi, out);
+    const set = () => {
+      const b = boxes[sel]; if (!b) return;
+      const x = Number(lo.value), y = Number(hi.value);
+      b.min[a] = Math.min(x, y); b.max[a] = Math.max(x, y);
+      draw();
+    };
+    lo.oninput = hi.oninput = set;
+    return { a, lo, hi, out, row };
+  });
+  const limits = () => {
+    // Bornes des curseurs : le modèle et les boîtes (une boîte déjà appliquée dépasse le modèle découpé), plus 5 %.
+    const mn = [...info.min], mx = [...info.max];
+    for (const b of boxes) for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], b.min[a]); mx[a] = Math.max(mx[a], b.max[a]); }
+    const pad = Math.max(...mx.map((x, a) => x - mn[a])) * 0.05;
+    lim = { min: mn.map(x => x - pad), max: mx.map(x => x + pad) };
+  };
+  const sync = () => {
+    limits();
+    const b = boxes[sel];
+    mode.disabled = !b; mode.value = b?.mode || "remove";
+    for (const s of sliders) {
+      for (const inp of [s.lo, s.hi]) {
+        inp.min = lim.min[s.a]; inp.max = lim.max[s.a]; inp.step = (lim.max[s.a] - lim.min[s.a]) / 500; inp.disabled = !b;
+      }
+      if (b) { s.lo.value = b.min[s.a]; s.hi.value = b.max[s.a]; }
+    }
+    list.replaceChildren(...boxes.map((b, i) => el("button", { type: "button", class: b.mode, "aria-pressed": String(i === sel),
+      title: b.mode === "keep" ? "ne garde que son contenu" : "retire son contenu", text: `Boîte ${i + 1}`, onclick: () => { sel = i; sync(); } })),
+      el("button", { type: "button", text: "＋ Nouvelle boîte", onclick: () => addBox() }),
+      boxes[sel] ? el("button", { type: "button", text: "Supprimer la boîte", onclick: () => { boxes.splice(sel, 1); sel = boxes.length - 1; sync(); } }) : null);
+    draw();
+  };
+  let queued = false;
+  const draw = () => {
+    for (const s of sliders) s.out.textContent = boxes[sel] ? `${fmt(boxes[sel].min[s.a], 2)} à ${fmt(boxes[sel].max[s.a], 2)} ${u}` : "";
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      const hidden = v.cropPreview(boxes, sel);
+      status.textContent = boxes.length ? `Aperçu : ${fmt(hidden, 0)} triangles retirés sur ${fmt(info.triangles, 0)}.`
+        : "Aucune boîte : le modèle reste entier.";
+    });
+  };
+  // Nouvelle boîte : au point cliqué (ou au centre), un quart de la largeur, du sol au sommet.
+  const addBox = at => {
+    const c = at || info.min.map((x, a) => (x + info.max[a]) / 2);
+    const w = Math.max(info.max[0] - info.min[0], info.max[2] - info.min[2]) * 0.125;
+    boxes.push({ mode: "remove", min: [c[0] - w, info.min[1], c[2] - w], max: [c[0] + w, info.max[1], c[2] + w] });
+    sel = boxes.length - 1; sync();
+  };
+  const pick = p => {
+    const b = boxes[sel];
+    if (!b) return addBox(p);
+    for (const a of [0, 2]) { const h = (b.max[a] - b.min[a]) / 2; b.min[a] = p[a] - h; b.max[a] = p[a] + h; }
+    sync();
+  };
+  mode.onchange = () => { if (boxes[sel]) { boxes[sel].mode = mode.value; sync(); } };
+  const save = el("button", { type: "button", class: "primary", text: "Enregistrer la découpe" });
+  const close = () => { v.cropStop(); panel.remove(); onClose(); };
+  save.onclick = async () => {
+    save.disabled = true;
+    try { await crop.onSave(boxes); close(); } catch (e) { toast(e.message); save.disabled = false; }
+  };
+  panel.append(...[
+    el("p", { class: "legend" }, "Un clic sur le modèle place la boîte choisie à cet endroit ; les curseurs règlent ses bords. ",
+      "L'aperçu montre le modèle tel que la finition le laissera ; rien ne change avant « Enregistrer », puis « Refaire la finition ». ",
+      "La découpe part toujours du maillage d'origine : supprimer une boîte rend ce qu'elle retirait."),
+    crop.state?.stale ? el("div", { class: "banner warn", text: crop.state.stale }) : null,
+    list, el("label", { class: "row" }, "La boîte choisie : ", mode),
+    ...sliders.map(s => s.row),
+    el("div", { class: "row" }, status, el("button", { type: "button", text: "Annuler", onclick: close }), save)].filter(Boolean));
+  sync();
+  return { el: panel, close, restart: () => { const i = v.cropStart(pick); if (i) { Object.assign(info, i); sync(); } } };
 }
 
 async function renderDetail() {
@@ -979,7 +1166,13 @@ async function objectView(id) {
   if (models.length || o.files.preview) {
     left.append(viewerBlock(models, o.files.preview ? dataUrl(`workspace/${id}/export/preview.png`) : null,
       { measured: scaleKnown, groundHeight: o.optimize?.top_above_ground ?? null, unitNote: scaleKnown ? null : "Échelle inconnue : donner une dimension à la finition (📏 Mesurer dans la vue, ou « Mesurer sur une photo… »).",
-        onScale: (h, entry) => { o.measures = [...(o.measures || []), entry]; api("/api/measures", { id, measures: o.measures }).catch(() => {}); fillScale(h, "hauteur"); } }));
+        onScale: (h, entry) => { o.measures = [...(o.measures || []), entry]; api("/api/measures", { id, measures: o.measures }).catch(() => {}); fillScale(h, "hauteur"); },
+        crop: o.crop ? { state: o.crop, onSave: async boxes => {
+          await api("/api/crop", { id, boxes });
+          await renderDetail();
+          const f = $("#detail input[name=height]")?.form;
+          if (f) { f.scrollIntoView({ block: "center", behavior: "smooth" }); f.classList.add("flash"); setTimeout(() => f.classList.remove("flash"), 2000); }
+        } } : null }));
   }
 
   // Photos
@@ -1057,10 +1250,13 @@ async function objectView(id) {
   step(5, "Finition", stepClass(st.optimize),
     el("span", {}, o.optimize ? `${fmt(o.optimize.triangles[0], 0)} → ${fmt(o.optimize.triangles[1], 0)} triangles (jeu) · ${sc?.known ? `échelle réelle (${sc.basis} = ${fmt(sc.metres, 3)} m)` : "échelle inconnue"}`
       : "nettoyage, mise à l'échelle, version jeu allégée, aperçu",
-      o.measures?.length ? measuresNote(o.measures, sc) : null),
+      o.measures?.length ? measuresNote(o.measures, sc) : null, cropNote(o.crop)),
     runForm([
-      el("label", {}, "Hauteur réelle", el("input", { type: "number", name: "height", step: "0.001", min: "0.001", placeholder: "m" })),
-      el("label", {}, "ou plus grande dimension", el("input", { type: "number", name: "longest", step: "0.001", min: "0.001", placeholder: "m" })),
+      // Reprise de l'échelle de la finition précédente : refaire la finition (après une découpe) ne doit pas la perdre.
+      el("label", { title: sc?.known ? "Reprise de la finition précédente" : "" }, "Hauteur réelle", el("input", { type: "number", name: "height", step: "0.001", min: "0.001", placeholder: "m",
+        value: sc?.known && sc.basis === "hauteur au-dessus du sol" ? sc.metres : "" })),
+      el("label", {}, "ou plus grande dimension", el("input", { type: "number", name: "longest", step: "0.001", min: "0.001", placeholder: "m",
+        value: sc?.known && sc.basis === "plus grande dimension" ? sc.metres : "" })),
       el("button", { type: "button", text: "📐 Mesurer sur une photo…",
         title: "Taille de l'objet d'après un objet de taille connue (le scooter) sur la même photo", onclick: () => openMeasure(o, id, fillScale) }),
       el("label", {}, "Triangles (jeu)", el("input", { type: "number", name: "game_triangles", value: "5000", min: "200", step: "100" })),
@@ -1131,6 +1327,16 @@ function balanceColumns(grid, left, right, tail) {
   ro.observe(grid);
 }
 
+// État de la découpe, dans l'étape Finition.
+function cropNote(c) {
+  if (!c) return null;
+  const done = c.in_model ? `découpé : ${fmt(c.in_model.faces_removed, 0)} faces retirées par ${c.in_model.boxes} boîte(s)` : "";
+  if (c.stale) return el("div", { class: "banner warn" }, c.stale);
+  if (c.pending) return el("div", { class: "banner warn" }, el("b", { text: c.boxes.length ? `Découpe enregistrée (${c.boxes.length} boîte(s)), pas encore appliquée` : "Découpe retirée, le modèle actuel est encore découpé" }),
+    " : refaire la finition pour l'appliquer (l'échelle est reprise).");
+  return done ? el("span", { class: "measures", text: " · " + done }) : null;
+}
+
 // Mesures gardées, en une ligne : nombre, moyenne, étendue ; le détail au survol.
 function measuresNote(list, sc) {
   const v = list.map(m => m.result_m).filter(x => x > 0);
@@ -1165,6 +1371,8 @@ function metaCard(m) {
     el("dt", { text: "Taille" }), el("dd", { text: m.size ? `${fmt(m.size.x, 3)} × ${fmt(m.size.y, 3)} × ${fmt(m.size.z, 3)} ${m.unit}` : "—" }),
     el("dt", { text: "Échelle" }), el("dd", { text: m.scale?.known ? `${m.scale.basis} = ${m.scale.metres} m` : "inconnue" }),
     el("dt", { text: "Triangles" }), el("dd", { text: m.triangles ? `${fmt(m.triangles.high, 0)} (complet), ${fmt(m.triangles.game, 0)} (jeu)` : "—" }),
+    m.crop ? el("dt", { text: "Découpe" }) : null,
+    m.crop ? el("dd", { text: `${fmt(m.crop.faces_removed, 0)} faces retirées sur ${fmt(m.crop.faces_before, 0)} (${m.crop.boxes} boîte(s), tracée(s) le ${m.crop.saved})` }) : null,
     el("dt", { text: "Fichiers" }), el("dd", { text: m.bytes ? `${bytes(m.bytes.high)} + ${bytes(m.bytes.game)}` : "—" }),
     el("dt", { text: "Photos" }), el("dd", { text: m.photos ? `${m.photos.used} utilisées, ${m.photos.aligned} alignées sur ${m.photos.imported}` : "—" }),
     el("dt", { text: "Reprojection" }), el("dd", { text: q.reprojection_error_px != null ? fmt(q.reprojection_error_px, 2) + " px" : "—" }),

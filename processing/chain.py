@@ -13,7 +13,7 @@ from pathlib import Path
 
 from exporters.godot import check
 from processing.monitor import PeakMemory
-from processing.optimization import finish, textures
+from processing.optimization import crop, finish, textures
 from processing.photogrammetry import colmap_sfm, openmvs
 from processing.segmentation import ground
 
@@ -126,12 +126,20 @@ def reconstruct(images: Path, work: Path, report: dict, save, *, threads: int = 
 
 def optimize(work: Path, report: dict, save, *, game_triangles: int = 5000, game_texture: int = 1024,
              scale_args: list[str] | None = None, log=print) -> bool:
-    """Finition dans Blender : nettoyage, verticale, pose au sol, échelle si connue, version jeu, aperçu."""
+    """Finition dans Blender : découpe si des boîtes sont tracées, nettoyage, verticale, pose au sol, échelle si
+    connue, version jeu, aperçu."""
     stages = report["stages"]
-    blender = finish.finish_in_blender(Path(stages["openmvs"]["textured_mesh"]), work / "export",
+    mesh = Path(stages["openmvs"]["textured_mesh"])
+    cut, stale = crop.load(work, mesh)
+    if stale:
+        log(f"AVERTISSEMENT : {stale}")
+    blender = finish.finish_in_blender(mesh, work / "export",
                                        work / "game_textures", game_triangles=game_triangles,
                                        game_texture=game_texture,
-                                       orientation=orientation_args(report) + list(scale_args or []))
+                                       orientation=orientation_args(report) + list(scale_args or [])
+                                       + (["--crop", str(work / crop.FILE)] if cut else []))
+    if stale:
+        blender["crop_ignored"] = stale
     stages["blender"] = blender
     stages.pop("godot", None)  # les GLB viennent de changer : l'ancien contrôle ne vaut plus
     save()
@@ -140,6 +148,8 @@ def optimize(work: Path, report: dict, save, *, game_triangles: int = 5000, game
         log(blender["error"])
         return False
     stats = blender["stats"]
+    if c := stats.get("crop"):
+        log(f"découpe : {c['boxes']} boîte(s), {c['faces_removed']} faces retirées sur {c['faces_before']}")
     log(f"Blender : {stats['raw_triangles']} triangles bruts, {stats['high_triangles']} nettoyés, "
         f"{stats['game_triangles']} pour le jeu, {blender['seconds']} s")
     return True

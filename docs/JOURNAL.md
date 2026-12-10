@@ -4,7 +4,38 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
-## 2026-12-11 — Envoi sur GitHub
+## 2026-12-11 — Découpe dans la vue 3D (étape 11 de la feuille de route)
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : seulement mes données d'essai** (`build/essai-decoupe-data`, créé puis retiré). Demande : « continue de suivre la roadmap ». KODAK n'était pas monté : tout est essayé sur un objet fabriqué, sans toucher aux vrais modèles.
+
+But : retirer d'un modèle un passant, un véhicule ou un bout de décor sans passer par Blender.
+
+- **Dans l'interface** : bouton « ✂ Découper » dans la vue 3D d'un objet fini. On trace une ou plusieurs boîtes : un clic sur le modèle place la boîte choisie, des curseurs règlent ses bords. Chaque boîte peut « retirer ce qu'elle contient » ou « ne garder que ce qu'elle contient ». L'aperçu montre en direct le modèle tel que la finition le laissera, avec la même règle (une face part si son centre est retiré).
+- **Enregistrement** : « Enregistrer la découpe », puis « Refaire la finition ». L'étape Finition signale une découpe enregistrée mais pas encore appliquée.
+- **Repère des boîtes** : elles sont tracées en mètres sur le modèle fini, mais gardées dans le repère de la reconstruction (`workspace/<id>/crop.json`). Une finition à une autre échelle ne les déplace donc pas.
+- **Finition** : `blender/scripts/finish_mesh.py --crop` applique les boîtes au maillage d'origine, avant la pose au sol et l'échelle. Retirer une boîte rend ce qu'elle enlevait.
+- **Reconstruction refaite** : le fichier porte l'empreinte du maillage d'OpenMVS. Si la reconstruction est refaite, la découpe est ignorée, avec un avertissement, plutôt qu'appliquée au mauvais endroit.
+- **Fiche** : une ligne « Découpe » (faces retirées, nombre de boîtes). Des faces sont retirées, rien n'est ajouté ni inventé.
+- **Commande** : `chantrea-3d crop <id>` montre les boîtes. `--remove` et `--keep x0,y0,z0,x1,y1,z1` en ajoutent, `--clear` les retire toutes.
+
+**Défaut corrigé au passage** : « Refaire la finition » partait avec le champ hauteur vide, et une finition relancée ainsi perdait l'échelle (le rond-point serait retombé en unités de reconstruction). Les champs reprennent maintenant l'échelle de la finition précédente.
+
+Fichiers :
+- nouveaux : `processing/optimization/crop.py`, `tests/test_crop.py` (6 tests, dont une vraie finition Blender) ;
+- modifiés : `blender/scripts/finish_mesh.py`, `processing/chain.py`, `tools/chantrea_3d.py`, `exporters/library.py`, `gui/server.py` (`/api/crop`), `gui/index.html`, `README.md`.
+
+Essai :
+- objet fabriqué : deux cubes, un « monument » et un « passant », 3 photos unies, sous `build/` (ignoré par git, le scratchpad en mémoire n'ayant pas les 20 Gio demandés par la garde) ;
+- dans l'interface : boîte tracée, aperçu « 12 triangles retirés sur 24 », enregistrée, finition relancée depuis l'interface ;
+- résultat : le monument seul, 2 m de haut, échelle reprise ; la boîte a suivi le modèle recentré ;
+- aucune erreur de page ; serveur d'essai (port 8799) arrêté, données d'essai supprimées.
+
+**109 tests réussis, 1 sauté.**
+
+Effet de bord : aucun sur les vrais modèles. Ton interface (port 8765) doit être relancée pour avoir l'outil.
+
+---
+
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.** Demande : « commite et pousse sur GitHub ».
 

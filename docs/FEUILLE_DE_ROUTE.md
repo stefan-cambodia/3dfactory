@@ -1,6 +1,6 @@
 # Feuille de route de Chantrea 3D Factory
 
-Mise à jour le 10 décembre 2026. Ce qui est fait est dans `docs/JOURNAL.md` ; cette page dit ce qui vient, dans l'ordre.
+Mise à jour le 11 décembre 2026. Ce qui est fait est dans `docs/JOURNAL.md` ; cette page dit ce qui vient, dans l'ordre.
 
 ## Fait le 6 décembre : le rond-point au globe
 
@@ -24,7 +24,7 @@ Fait par toi dans l'interface : photo du scooter située dans le modèle, hauteu
 
 10. ~~Mesure sur photo sans erreur de perspective~~ : **faite le 5 décembre**, essayée le 6 sur une vraie photo du scooter ; hauteur de référence corrigée le 10.
 10 bis. ~~Ergonomie de l'interface~~ : **passe faite le 10 décembre** (barre de raccourcis, hauteurs, mesures, état des envois, essais rangés). Les deux colonnes d'une fiche se rééquilibrent depuis le même soir.
-11. **Découpe dans la vue 3D** : retirer d'un modèle un passant, un véhicule ou un bout de décor avec une boîte, sans passer par Blender.
+11. ~~Découpe dans la vue 3D~~ : **faite le 11 décembre** (outil « ✂ Découper », commande `chantrea-3d crop`). Essayée sur un objet fabriqué ; reste à s'en servir sur un vrai modèle (un passant ou un véhicule dans une reconstruction).
 12. **Coût réel des calculs en batterie** : chaque calcul note la batterie au début et à la fin depuis le 5 décembre. Au bout de quelques reconstructions, les estimations de la fiche deviennent des mesures.
 13. **Vraie vidéo** : l'entrée vidéo n'est essayée que sur une vidéo de synthèse. Un tour filmé à la GoPro (redressement en place depuis le 5 décembre) ou au téléphone reste à faire.
 13 bis. **Repérer les monuments le long des balades** : croiser les trajets de phlov avec OpenStreetMap, pour lister ce qui mérite d'être photographié. Seule la balade de Kampot a un trajet pour l'instant.

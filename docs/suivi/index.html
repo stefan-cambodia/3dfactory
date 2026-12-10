@@ -216,7 +216,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <p class="eyebrow">Suivi du projet</p>
   <h1>Chantrea 3D Factory</h1>
   <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
-  <p class="stamp">Mis à jour le <b id="maj">10 décembre 2026, soir</b>. Étape en cours : <b id="etape">phase 4 ; premier aller-retour réel fait : le rond-point est dans 3D Buggy</b>.</p>
+  <p class="stamp">Mis à jour le <b id="maj">11 décembre 2026</b>. Étape en cours : <b id="etape">phase 4 ; premier aller-retour réel fait : le rond-point est dans 3D Buggy</b>.</p>
 </header>
 
 <section id="phases" aria-label="Phases">
@@ -235,6 +235,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Fait</h3>
       <ul id="fait">
+        <li><b>Découpe dans la vue 3D</b> (11 décembre) : bouton « ✂ Découper ». Des boîtes retirent un passant, un véhicule ou un bout de décor, avec aperçu en direct ; la finition suivante les applique au maillage d'origine, et l'échelle n'est plus perdue quand on refait la finition. Essayée sur un objet fabriqué (KODAK non monté). 109 tests réussis.</li>
         <li><b>Fiches équilibrées</b> (10 décembre, soir) : les cartes du bas se partagent entre les deux colonnes selon leur hauteur, au lieu de s'empiler à droite ; raccourcis au-dessus des deux colonnes. Sur le rond-point, l'écart passe de 2 050 à 430 px. 103 tests réussis.</li>
         <li><b>Révision 2 prise par l'éditeur</b> le 10 décembre à 20 h 37 : le rond-point à 4,77 m est dans le circuit test5, à la place de la révision 1.</li>
         <li><b>Interface plus lisible</b> (10 décembre) : barre de raccourcis opaque, hauteurs comptées depuis le sol dans la vue 3D et la règle, mesures résumées en une ligne, <b>état du dernier envoi à l'éditeur</b> (pris ou pas encore), essais rangés à part. 103 tests réussis.</li>
@@ -303,7 +304,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
         <li><b>Côté manquant du rond-point</b> : toujours pas photographié (22 photos).</li>
         <li><b>Outils</b> :
           <ul>
-            <li>découpe d'un objet parasite dans la vue 3D ;</li>
+            <li>découpe : essai sur un vrai modèle ;</li>
             <li>coût réel des calculs en batterie ;</li>
             <li>vraie vidéo de téléphone ;</li>
             <li>adaptateur Cambodia Rally.</li>
@@ -479,6 +480,10 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
 <section id="journal">
   <h2>Journal</h2>
   <ol class="journal" id="journal-lignes">
+    <li>
+      <time datetime="2026-12-11T10:00">11 décembre 2026</time>
+      <p>Découpe dans la vue 3D (étape 11) : boîtes tracées sur le modèle, aperçu en direct, appliquées à la finition. La finition reprend maintenant l'échelle précédente.</p>
+    </li>
     <li>
       <time datetime="2026-12-11T09:00">11 décembre 2026</time>
       <p>Travail du 10 décembre poussé sur GitHub (<code>c77e39a</code>), après avoir retiré du journal l'identifiant OpenStreetMap du rond-point et le chemin d'une photo personnelle.</p>

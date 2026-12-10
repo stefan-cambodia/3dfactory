@@ -15,6 +15,7 @@ Au 2026-12-04 : la commande `chantrea-3d` enchaîne import, analyse des photos, 
 ./chantrea-3d reconstruct objet001                    # alignement, maillage, détourage du sol, texture
 ./chantrea-3d reconstruct objet001 --align-only       # seulement dire quelles photos se raccordent
 ./chantrea-3d optimize objet001 --height 0.35         # finition ; hauteur réelle en mètres (ou --longest)
+./chantrea-3d crop objet001 --remove 1.5,0,-1,4.5,3,1  # découpe par boîte (repère du modèle fini), à la finition suivante
 ./chantrea-3d export objet001 --name "Lampe bleue"    # contrôle Godot et metadata.json
 ./chantrea-3d publish objet001 --category mobilier    # ajout à la bibliothèque et au catalogue
 ./chantrea-3d run ~/photos/objet001 --height 0.35     # tout d'un coup, jusqu'à l'export

@@ -70,6 +70,8 @@ def build_metadata(object_id: str, report: dict, *, name: str | None = None, ana
         "collision": stats.get("collision"),
         "files": dict(FILES),
         "triangles": {"high": stats.get("high_triangles"), "game": stats.get("game_triangles")},
+        # Découpe tracée dans la vue 3D : des faces retirées (rien d'ajouté ni d'inventé).
+        "crop": stats.get("crop"),
         "textures": {"high": stats.get("textures_high"), "game": stats.get("textures_game")},
         "bytes": {"high": stats.get("high_glb_bytes"), "game": stats.get("game_glb_bytes")},
         "photos": {"imported": photos_imported, "used": sfm.get("images"), "aligned": sfm.get("registered")},

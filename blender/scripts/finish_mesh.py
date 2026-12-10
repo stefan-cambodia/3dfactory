@@ -3,12 +3,15 @@
     blender -b --factory-startup --python blender/scripts/finish_mesh.py -- \
         --input scene_texture.obj --out <dossier> [--game-triangles 5000] [--game-texture 1024] \
         [--game-texture-dir <dossier de textures déjà réduites>] [--up x,y,z] [--ground-offset d] \
-        [--scale-height <mètres> | --scale-longest <mètres>] [--game-uv bake|keep] [--collision-points 128]
+        [--scale-height <mètres> | --scale-longest <mètres>] [--game-uv bake|keep] [--collision-points 128] \
+        [--crop <crop.json>]
 
 Écrit dans <dossier> : model_high.glb, model_game.glb, preview.png, mesh_stats.json (avec, sous « collision »,
 l'enveloppe convexe simplifiée de la version jeu).
 
 Étapes :
+- découpe (--crop) : faces retirées par les boîtes tracées dans la vue 3D, dans le repère de la reconstruction,
+  avant tout le reste (voir processing/optimization/crop.py) ;
 - nettoyage : sommets fusionnés, morceaux isolés retirés, normales cohérentes ;
 - model_high.glb : le maillage nettoyé, avec sa texture d'origine ;
 - model_game.glb : décimation jusqu'au nombre de triangles demandé, puis (--game-uv bake, par défaut) nouveau
@@ -41,7 +44,7 @@ def _args():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     opts = {"input": None, "out": None, "game-triangles": 5000, "game-texture": 1024, "min-island-ratio": 0.02,
             "game-texture-dir": None, "up": None, "ground-offset": None, "scale-height": None,
-            "scale-longest": None, "collision-points": 128, "game-uv": "bake"}
+            "scale-longest": None, "collision-points": 128, "game-uv": "bake", "crop": None}
     i = 0
     while i < len(argv):
         key = argv[i].lstrip("-")
@@ -107,6 +110,41 @@ def _clean(obj, min_island_ratio):
     bm.free()
     obj.data.update()
     return {"islands": len(islands), "islands_removed": removed}
+
+
+def _crop(obj, boxes):
+    """Retire les faces dont le centre est dans une boîte « remove », ou hors de toutes les boîtes « keep ».
+
+    Même règle que processing/optimization/crop.keep_mask. Le maillage est encore dans le repère de la reconstruction.
+    """
+    mats = [(b["mode"], Matrix(b["unit_from_reconstruction"])) for b in boxes]
+    has_keep = any(mode == "keep" for mode, _ in mats)
+
+    def inside(m, p):
+        u = m @ p
+        return abs(u.x) <= 1 and abs(u.y) <= 1 and abs(u.z) <= 1
+
+    bm = bmesh.new()
+    bm.from_mesh(obj.data)
+    gone = []
+    for f in bm.faces:
+        c = f.calc_center_median()
+        keep = any(inside(m, c) for mode, m in mats if mode == "keep") if has_keep else True
+        if keep and any(inside(m, c) for mode, m in mats if mode == "remove"):
+            keep = False
+        if not keep:
+            gone.append(f)
+    before = len(bm.faces)
+    bmesh.ops.delete(bm, geom=gone, context="FACES")
+    loose = [v for v in bm.verts if not v.link_faces]
+    bmesh.ops.delete(bm, geom=loose, context="VERTS")
+    left = len(bm.faces)
+    bm.to_mesh(obj.data)
+    bm.free()
+    obj.data.update()
+    if left == 0:
+        raise SystemExit("la découpe ne laisse rien du modèle")
+    return {"boxes": len(boxes), "faces_before": before, "faces_removed": before - left}
 
 
 def _images(obj):
@@ -337,6 +375,12 @@ def main():
         bpy.ops.object.join()
     obj = bpy.context.view_layer.objects.active
     bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
+    if o["crop"]:
+        with open(o["crop"], encoding="utf-8") as f:
+            crop = json.load(f)
+        t2 = time.perf_counter()
+        stats["crop"] = _crop(obj, crop["boxes"]) | {"saved": crop.get("saved")}
+        stats["timings_s"]["crop"] = round(time.perf_counter() - t2, 2)
     placed = None
     if o["up"] is not None:
         obj.rotation_mode = "QUATERNION"
