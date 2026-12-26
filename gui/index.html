@@ -1033,15 +1033,23 @@ async function renderDetail() {
 
 const dur = s => s < 90 ? `${Math.round(s)} s` : s < 5400 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1).replace(".", ",")} h`;
 
-// Durée et batterie d'une reconstruction, d'après les calculs déjà faits (historique), sinon d'après les deux
-// premiers objets réels : 15 min pour 22 photos, 60 min pour 69 (0,7 à 0,9 min par photo).
-function reconstructEstimate(photos) {
-  const past = (S.history || []).filter(h => h.kind === "reconstruct" && h.status === "ok" && h.seconds > 300 && !/alignement/i.test(h.label));
-  const lo = Math.round(photos * 0.7), hi = Math.round(photos * 0.9);
-  const drain = past.filter(h => h.battery?.[0] != null && h.battery?.[1] != null && h.battery[0] > h.battery[1])
-    .map(h => (h.battery[0] - h.battery[1]) / (h.seconds / 60));
-  const perMin = drain.length ? drain.reduce((a, b) => a + b, 0) / drain.length : null;
-  return `≈ ${lo} à ${hi} min pour ${photos} photos` + (perMin ? ` · ≈ ${Math.round(lo * perMin)} à ${Math.round(hi * perMin)} % de batterie (mesuré sur ${drain.length} calcul(s))` : " · coût en batterie : pas encore mesuré (noté à partir de maintenant)");
+// Durée et batterie d'une reconstruction, d'après les reconstructions complètes déjà faites (leurs rapports,
+// résumés par le serveur dans `costs`). Sans aucune : les deux premiers objets réels, 0,7 à 0,9 min par photo.
+function reconstructEstimate(photos, c) {
+  const [a, b] = c?.min_per_photo || [0.7, 0.9];
+  const lo = Math.max(1, Math.round(photos * a)), hi = Math.max(lo, Math.round(photos * b));
+  const time = `≈ ${lo === hi ? lo : `${lo} à ${hi}`} min pour ${photos} photos` + (c?.runs ? ` (d'après ${c.runs} reconstruction${c.runs > 1 ? "s" : ""})` : "");
+  const perMin = c?.percent_per_min;
+  const drain = perMin ? ` · ≈ ${Math.max(1, Math.round(lo * perMin))} à ${Math.max(1, Math.round(hi * perMin))} % de batterie (mesuré sur ${c.measured} calcul${c.measured > 1 ? "s" : ""})`
+    : " · coût en batterie : pas encore mesuré (il le sera à la prochaine reconstruction)";
+  return time + drain;
+}
+
+// Coût mesuré d'un calcul fait : « batterie 92,4 → 87,1 % (−5,3 %, 4,03 Wh) ».
+function powerLine(p) {
+  if (!p || p.on_ac) return null;
+  const f = (v, d = 1) => v.toFixed(d).replace(".", ",");
+  return `batterie ${f(p.battery[0])} → ${f(p.battery[1])} % (−${f(p.percent)} %${p.wh != null ? `, ${f(p.wh, 2)} Wh` : ""})`;
 }
 
 // Ce qui reste à faire pour un objet photographié, dans l'ordre de la chaîne.
@@ -1060,7 +1068,8 @@ function todoOf(o) {
     if (st.export && !o.recipe) out.push(["Recette 3D Buggy", o.scale_known ? "next" : "muted"]);
     if (st.export && !o.located) out.push(["Position", "next"]);
     if (st.export && !st.publish) out.push(["Publier", o.scale_known ? "next" : "muted"]);
-    if (o.sent?.status === "new") out.push([`révision ${o.sent.revision} pas encore prise par l'éditeur`, "wait"]);
+    if (o.sent?.changed) out.push(["modifié depuis l'envoi : à renvoyer", "next"]);
+    else if (o.sent?.status === "new") out.push([`révision ${o.sent.revision} à prendre dans l'éditeur de circuits`, "wait"]);
     else if (o.sent?.status === "refused") out.push([`révision ${o.sent.revision} refusée par l'éditeur`, "warn"]);
   }
   return out;
@@ -1121,7 +1130,7 @@ function welcomeHelp() {
 }
 
 function runForm(fields, button, onRun) {
-  const f = el("form", { onsubmit: e => { e.preventDefault(); onRun(f); } }, fields, el("button", { class: button.primary ? "primary" : "", text: button.text, disabled: button.disabled || busy() }));
+  const f = el("form", { onsubmit: e => { e.preventDefault(); onRun(f); } }, fields, el("button", { class: button.primary ? "primary" : "", text: button.text, disabled: button.disabled || busy(), ...(button.title ? { title: button.title } : {}) }));
   return f;
 }
 const busy = () => !!(S.job && S.job.status === "running");
@@ -1231,9 +1240,9 @@ async function objectView(id) {
     nextKey === "align");
 
   step(4, "Reconstruction", st.reconstruct ? "ok" : "",
-    st.reconstruct ? `faite en ${fmt(o.reconstruct.seconds / 60, 0)} min${o.coverage ? ` · plus grand angle non photographié ${fmt(o.coverage.largest_azimuth_gap_deg, 0)}°` : ""}`
+    st.reconstruct ? `faite en ${fmt(o.reconstruct.seconds / 60, 0)} min${powerLine(o.power?.reconstruct) ? ` · ${powerLine(o.power.reconstruct)}` : ""}${o.coverage ? ` · plus grand angle non photographié ${fmt(o.coverage.largest_azimuth_gap_deg, 0)}°` : ""}`
       : o.reconstruct?.stopped ? `arrêtée le ${o.reconstruct.stopped.at} : ${o.reconstruct.stopped.reason}. Les étapes finies sont gardées : relancer, une fois la batterie rechargée, reprend là où elle s'est arrêtée.`
-      : `maillage dense, retrait du sol, texture · ${reconstructEstimate(o.photos.length)}`,
+      : `maillage dense, retrait du sol, texture · ${reconstructEstimate(o.photos.length, o.costs)}`,
     runForm([
       el("label", {}, el("input", { type: "checkbox", name: "refine" }), "affinage (long)"),
       el("label", {}, el("input", { type: "checkbox", name: "keep_ground" }), "garder le sol"),
@@ -1449,7 +1458,7 @@ function generatedView(g) {
         blenderCard(g.files),
         publishCard({ path: g.path }, g.published, g.name, "Le modèle entre dans la bibliothèque marqué « généré par IA, non mesuré », sans échelle."),
         buggyCard(g.buggy, `${g.path}/export`, { path: g.path }, true),
-        placeCard(g.location, g.buggy, { path: g.path }, g.place, g.sent),
+        placeCard(g.location, g.buggy, { path: g.path }, g.place, g.sent, g.photos),
         el("div", { class: "card" }, el("h3", { text: "Photos détourées données au moteur" }),
           el("div", { class: "inputs" }, g.inputs.map(p => el("img", { src: dataUrl(p), alt: "", loading: "lazy" })))))));
 }
@@ -1547,7 +1556,7 @@ function importedView(m) {
         placeCard(m.location, m.buggy, { path: m.path }, m.place, m.sent))));
 }
 // Place de l'objet sur la Terre (GPS des photos, OpenStreetMap, saisie) et envoi à l'éditeur de circuits.
-function placeCard(L, b, body, P, sent) {
+function placeCard(L, b, body, P, sent, sources) {
   const card = el("div", { class: "card" }, el("h3", { text: "Position et éditeur de circuits" }));
   L = L || {};
   const has = L.lat != null;
@@ -1563,6 +1572,9 @@ function placeCard(L, b, body, P, sent) {
       el("dt", { text: "Ville" }), el("dd", { text: P?.city ? [P.commune, P.city, P.province, P.country].filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ") : "pas encore cherchée" })));
   } else {
     card.append(el("p", { class: "recipe-note", text: "Pas de position : les photos n'ont pas de GPS, ou ce modèle n'en a pas. La saisir ci-dessous, ou poser l'objet à la main dans l'éditeur." }));
+    // Modèle généré : sa position se lit dans le GPS des photos dont il est tiré (fait d'office depuis le 26 décembre).
+    if (sources && !L.gps) card.append(el("div", { class: "buttons" }, el("button", { type: "button", class: "primary", disabled: busy(),
+      text: "Lire la position dans les photos sources", title: "Une seule position, tirée du GPS des photos dont ce modèle est tiré", onclick: () => run({}) })));
   }
   // Sources : GPS, candidats OpenStreetMap
   const src = el("ul", { class: "msgs" });
@@ -1594,10 +1606,15 @@ function placeCard(L, b, body, P, sent) {
     return card;
   }
   if (sent) card.append(sentLine(sent));
-  card.append(el("p", { class: "recipe-note", text: "« Envoyer » dépose la recette, la position et les images dans la boîte de dépôt de l'éditeur de circuits, sur cet ordinateur. Comme monument, l'éditeur le pose de lui-même sur tout circuit qui passe à moins de 150 m ; sinon, la recette entre seule dans sa bibliothèque." }),
-    runForm([el("label", {}, el("input", { type: "checkbox", name: "monument", checked: has, disabled: !has }), "monument fixe, à poser à sa place")],
-      { text: "Envoyer à l'éditeur de circuits", primary: true },
-      f => launch({ kind: "send", ...body, options: { no_landmark: !val(f, "monument") } })));
+  // Déjà dans la boîte, sans changement : un nouvel envoi ne ferait que remettre « à prendre » un paquet déjà pris.
+  const same = sent && sent.changed === false;
+  card.append(el("p", { class: "recipe-note", text: same
+      ? "Rien n'a changé depuis cet envoi : il n'y a rien à renvoyer. La suite se passe dans l'éditeur de circuits (onglet Objets, encadré « Arrivés de la Factory », bouton « Prendre »)."
+      : "« Envoyer » dépose la recette, la position et les images dans la boîte de dépôt de l'éditeur de circuits, sur cet ordinateur. Il reste ensuite à le « Prendre » dans l'éditeur (onglet Objets, encadré « Arrivés de la Factory »). Comme monument, l'éditeur le pose de lui-même sur tout circuit qui passe à moins de 150 m ; sinon, la recette entre seule dans sa bibliothèque." }),
+    runForm([el("label", {}, el("input", { type: "checkbox", name: "monument", checked: has && !(same && sent.landmark === false), disabled: !has }), "monument fixe, à poser à sa place")],
+      same ? { text: "Renvoyer quand même (nouvelle révision)", title: "À n'utiliser que si l'éditeur a perdu le paquet : il le présentera de nouveau comme arrivé" }
+           : { text: sent && !sent.other ? "Envoyer la nouvelle version à l'éditeur de circuits" : "Envoyer à l'éditeur de circuits", primary: true },
+      f => launch({ kind: "send", ...body, options: { no_landmark: !val(f, "monument"), again: same } })));
   if (has) {
     const line = `{ id: '${b.kind.replace(/_/g, "-")}', kind: '${b.kind}', lat: ${L.lat}, lon: ${L.lon}, heading: ${L.heading == null ? "null" : L.heading}, size: 1${L.gps?.first_photo ? `, photo: '${L.gps.first_photo}'` : ""}${L.source_kind === "osm" && L.osm?.chosen ? `, osm: '${L.osm.chosen}'` : ""}, added: '${new Date().toISOString().slice(0, 10)}' }`;
     const copy = el("button", { type: "button", text: "Copier la ligne pour landmarks.js", onclick: async () => {
@@ -1609,13 +1626,19 @@ function placeCard(L, b, body, P, sent) {
   return card;
 }
 
-// Dernier envoi à l'éditeur de circuits : révision, date, et si l'éditeur l'a pris.
+// Dernier envoi à l'éditeur de circuits : révision, date, si l'éditeur l'a pris, et si le modèle a changé depuis.
 function sentLine(s) {
   const d = x => x ? new Date(x).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "?";
+  const head = el("b", { text: `Révision ${s.revision} envoyée le ${d(s.made)}` });
+  const note = s.note ? el("span", { class: "muted" }, ` « ${s.note} »`) : null;
+  if (s.other) return el("p", { class: "banner warn", style: "font-size:13px" }, head,
+    ` : elle vient d'un autre modèle de la même sorte (${s.other}). Envoyer celui-ci le remplacerait dans l'éditeur.`);
+  const taken = s.status === "taken" ? `prise par l'éditeur le ${d(s.answered)}` : s.status === "refused" ? `refusée par l'éditeur le ${d(s.answered)}` : null;
+  if (s.changed) return el("p", { class: "banner warn", style: "font-size:13px" }, head, taken ? ` (${taken})` : "",
+    ". Le modèle a changé depuis (recette, position ou images) : à renvoyer.", note);
   const cls = s.status === "taken" ? "ok" : s.status === "refused" ? "crit" : "warn";
-  const what = s.status === "taken" ? `pris par l'éditeur le ${d(s.answered)}` : s.status === "refused" ? `refusé par l'éditeur le ${d(s.answered)}` : "pas encore pris par l'éditeur";
-  return el("p", { class: `banner ${cls}`, style: "font-size:13px" }, el("b", { text: `Révision ${s.revision} envoyée le ${d(s.made)}` }), ` : ${what}.`,
-    s.note ? el("span", { class: "muted" }, ` « ${s.note} »`) : null);
+  return el("p", { class: `banner ${cls}`, style: "font-size:13px" }, head,
+    taken ? ` : ${taken}.` : " : elle attend dans l'éditeur de circuits. L'ouvrir, onglet Objets, encadré « Arrivés de la Factory », bouton « Prendre ».", note);
 }
 
 async function mountDisk() {

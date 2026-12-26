@@ -27,6 +27,10 @@ deux entrées dans le texte, pour que git ne voie changer que deux lignes : elle
 et le fichier est écrit par json.dumps(indent=1, ensure_ascii=False). Si ce format change, l'éditeur réécrit le
 fichier entier. Un nouvel envoi de la
 même sorte remplace le paquet, avec "revision" + 1 et "status": "new".
+
+Un envoi dont rien n'a changé (même recette, même position, mêmes images) ne réécrit rien : la révision et la
+réponse de l'éditeur restent. Sinon chaque clic sur « Envoyer » remettait à « new » un paquet déjà pris, et
+l'éditeur le présentait de nouveau comme arrivé (vu les 16 et 17 décembre : cinq révisions identiques).
 """
 from __future__ import annotations
 
@@ -40,6 +44,8 @@ from pathlib import Path
 from exporters import buggy
 
 FORMAT_VERSION = 1
+# Ce qui change d'un envoi à l'autre sans que le contenu change : ne compte pas pour dire « rien n'a changé ».
+VOLATILE = ("made", "revision", "status", "taken", "refused")
 
 
 def inbox(cfg: dict) -> Path:
@@ -95,9 +101,41 @@ def package(cfg: dict, ref: str, *, with_landmark: bool = True) -> dict:
     }
 
 
-def delivery(cfg: dict, kind: str | None) -> dict | None:
+def _content(pkg: dict) -> dict:
+    return {k: v for k, v in pkg.items() if k not in VOLATILE and not k.startswith("_")}
+
+
+def _settle(pkg: dict, previous: dict | None) -> tuple[dict, dict]:
+    """Met un paquet tout juste construit dans l'état où il serait écrit, et rend aussi ses fichiers d'image : un
+    monument déjà envoyé garde sa date d'ajout, une image absente est notée absente."""
+    files = pkg.pop("_files")
+    if pkg["landmark"] and ((previous or {}).get("landmark") or {}).get("added"):
+        pkg["landmark"]["added"] = previous["landmark"]["added"]
+    for key in ("picture", "preview"):
+        if not files[key].is_file():
+            pkg[key] = None
+    return pkg, files
+
+
+def _same(pkg: dict, files: dict, previous: dict | None, box: Path) -> bool:
+    """Vrai si la boîte contient déjà exactement ce paquet, images comprises."""
+    import filecmp
+
+    if not previous or _content(pkg) != _content(previous):
+        return False
+    for key in ("picture", "preview"):
+        if pkg.get(key) and not ((box / pkg[key]).is_file() and filecmp.cmp(files[key], box / pkg[key], shallow=False)):
+            return False
+    return True
+
+
+def delivery(cfg: dict, kind: str | None, ref: str | None = None) -> dict | None:
     """Où en est le dernier envoi de cette sorte : révision, date d'envoi, réponse de l'éditeur. None si rien
-    n'a été envoyé, ou si la boîte est inaccessible (disque absent)."""
+    n'a été envoyé, ou si la boîte est inaccessible (disque absent).
+
+    Avec `ref` (le modèle regardé) : `changed` dit si ce modèle a changé depuis l'envoi (recette, position,
+    images), et `other` nomme le modèle envoyé quand ce n'est pas celui-ci (deux modèles de la même sorte).
+    """
     if not kind or not re.fullmatch(r"[a-z0-9_]{1,48}", kind):
         return None
     try:
@@ -105,30 +143,65 @@ def delivery(cfg: dict, kind: str | None) -> dict | None:
     except (OSError, ValueError):
         return None
     answer = pkg.get("taken") or pkg.get("refused") or {}
-    return {"kind": kind, "revision": pkg.get("revision"), "made": pkg.get("made"),
-            "status": pkg.get("status") or "new", "answered": answer.get("date"), "note": answer.get("note")}
+    out = {"kind": kind, "revision": pkg.get("revision"), "made": pkg.get("made"),
+           "status": pkg.get("status") or "new", "answered": answer.get("date"), "note": answer.get("note"),
+           "landmark": pkg.get("landmark") is not None}
+    if ref:
+        try:
+            fresh, files = _settle(package(cfg, ref), pkg)
+            sent_ref = (pkg.get("model") or {}).get("factory_ref")
+            if sent_ref and sent_ref != fresh["model"]["factory_ref"]:
+                out["other"] = sent_ref
+            else:
+                # Parti sans position alors que le modèle en a une : si elle existait déjà à l'envoi, c'était
+                # voulu (case « monument fixe » décochée) et seul le reste est comparé.
+                if pkg.get("landmark") is None and fresh["landmark"] is not None and not _located_since(cfg, ref, pkg):
+                    fresh, files = _settle(package(cfg, ref, with_landmark=False), pkg)
+                out["changed"] = not _same(fresh, files, pkg, inbox(cfg))
+        except (OSError, ValueError, KeyError):
+            pass   # modèle illisible ou sans recette : on dit seulement où en est l'envoi
+    return out
 
 
-def send(cfg: dict, ref: str, *, with_landmark: bool = True) -> tuple[Path, dict]:
-    """Dépose le paquet dans la boîte de l'éditeur. Rend (chemin du paquet, paquet)."""
-    pkg = package(cfg, ref, with_landmark=with_landmark)
-    files = pkg.pop("_files")
+def _located_since(cfg: dict, ref: str, previous: dict) -> bool:
+    """Vrai si la fiche du modèle a été réécrite après l'envoi `previous` (sa position peut donc dater d'après)."""
+    import calendar
+
+    meta_path = buggy.model_folder(cfg, ref)[1]
+    try:
+        sent = calendar.timegm(time.strptime(previous.get("made") or "", "%Y-%m-%dT%H:%M:%SZ"))
+    except ValueError:
+        return True
+    return meta_path.stat().st_mtime > sent
+
+
+def send(cfg: dict, ref: str, *, with_landmark: bool = True, again: bool = False) -> tuple[Path, dict]:
+    """Dépose le paquet dans la boîte de l'éditeur. Rend (chemin du paquet, paquet).
+
+    Si la boîte contient déjà exactement ce paquet, rien n'est écrit : le paquet rendu est celui de la boîte
+    (sa révision, la réponse de l'éditeur), avec `_unchanged`. `again` force un nouvel envoi du même contenu.
+    """
+    pkg = package(cfg, ref, with_landmark=with_landmark)     # un modèle sans recette est refusé avant tout
     box = inbox(cfg)
     # Le dossier est créé s'il manque, mais jamais son parent : disque externe absent = envoi refusé, plutôt
     # qu'un dépôt écrit ailleurs (dans le point de montage vide, par exemple).
     if not box.parent.is_dir() or not _on_mounted_disk(box.parent):
         raise OSError(f"boîte de dépôt inaccessible : {box.parent} absent ou disque non monté")
+    target = box / f"{pkg['kind']}.json"
+    try:
+        previous = json.loads(target.read_text(encoding="utf-8")) if target.is_file() else None
+    except ValueError:
+        previous = None                                       # paquet illisible : il sera remplacé
+    pkg, files = _settle(pkg, previous)
+    if not again and _same(pkg, files, previous, box):
+        return target, {**previous, "_unchanged": True, "_git": "rien à enregistrer"}
     box.mkdir(exist_ok=True)
     keep_editor_answers(box)
-    target = box / f"{pkg['kind']}.json"
-    previous = json.loads(target.read_text(encoding="utf-8")) if target.is_file() else None
     pkg["revision"] = (previous or {}).get("revision", 0) + 1
-    for key, name in (("picture", pkg["picture"]), ("preview", pkg["preview"])):
-        if files[key].is_file():
-            shutil.copyfile(files[key], box / (name + ".part"))
-            os.replace(box / (name + ".part"), box / name)
-        else:
-            pkg[key] = None
+    for key in ("picture", "preview"):
+        if pkg[key]:
+            shutil.copyfile(files[key], box / (pkg[key] + ".part"))
+            os.replace(box / (pkg[key] + ".part"), box / pkg[key])
     tmp = target.with_name(target.name + ".part")
     tmp.write_text(json.dumps(pkg, indent=1, ensure_ascii=False), encoding="utf-8")
     os.replace(tmp, target)

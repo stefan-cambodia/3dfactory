@@ -68,10 +68,18 @@ def _metadata(d: Path, *, engine: str, license_: str, commit, photos, azimuths, 
             "created": time.strftime("%Y-%m-%d %H:%M:%S")}
     meta.update(extra or {})
     from exporters import buggy
+    from processing import geolocation
     old = d / "metadata.json"
-    kept = buggy.carry_over(json.loads(old.read_text(encoding="utf-8")) if old.is_file() else None, d / "export")
+    previous = json.loads(old.read_text(encoding="utf-8")) if old.is_file() else None
+    kept = buggy.carry_over(previous, d / "export")
     if kept:
         meta["adapters"] = {buggy.TARGET: kept}
+    # Où est l'objet : une position tirée du GPS des photos sources (aucune position de photo n'est recopiée) ;
+    # un modèle refait garde le nom, la ville et le choix de position de sa fiche précédente.
+    for key in ("name", "category"):
+        if (previous or {}).get(key):
+            meta[key] = previous[key]
+    meta.update(geolocation.carry(previous, geolocation.from_photos(photos)))
     (d / "metadata.json").write_text(json.dumps(meta, indent=1, ensure_ascii=False), encoding="utf-8")
 
 
@@ -175,11 +183,16 @@ def main() -> int:
             return 2
         azimuths = [0.0] + ([a.angle2] if len(a.photos) == 2 else [])
         (out / "raw").mkdir(exist_ok=True)
-        gen = previous or trellis_engine.generate(
-            [out / f"input_{i}.png" for i in range(1, len(a.photos) + 1)], azimuths, out / "raw" / "trellis.glb",
-            models / "trellis2-q4", res=a.res, seed=a.seed, faces=a.faces, steps=a.steps,
-            timeout_s=int(a.timeout_hours * 3600), log_path=out / "raw" / "trellis.log",
-            min_available_gib=a.min_available_gb, attention=a.attention)
+        from processing import power_cost
+        with power_cost.Meter() as meter:
+            gen = previous or trellis_engine.generate(
+                [out / f"input_{i}.png" for i in range(1, len(a.photos) + 1)], azimuths, out / "raw" / "trellis.glb",
+                models / "trellis2-q4", res=a.res, seed=a.seed, faces=a.faces, steps=a.steps,
+                timeout_s=int(a.timeout_hours * 3600), log_path=out / "raw" / "trellis.log",
+                min_available_gib=a.min_available_gb, attention=a.attention)
+        if not previous and (cost := meter.result()):      # coût réel en batterie de cette génération
+            gen["power"] = cost
+            print(power_cost.phrase(cost))
         print(f"TRELLIS.2 : {'OK' if gen['ok'] else 'ÉCHEC'} en {gen['seconds']} s, pic du processus "
               f"{gen['peak_rss_gib']} Gio, mémoire disponible de la machine {gen['available_ram_start_gib']} → "
               f"{gen['available_ram_lowest_gib']} Gio au plus bas",
@@ -209,11 +222,14 @@ def main() -> int:
             raw = d / "raw"
             raw.mkdir(parents=True, exist_ok=True)
             t0 = time.perf_counter()
-            with PeakMemory() as mem:
+            from processing import power_cost
+            with PeakMemory() as mem, power_cost.Meter() as meter:
                 image = tsr.prepare_photo(rgba, raw / "input_grey.png")
                 gen = tsr.generate(image, raw, mc_resolution=a.mc_resolution,
                                    texture_resolution=a.texture_resolution)
             gen["peak_rss_gib"] = mem.gib
+            if cost := meter.result():
+                gen["power"] = cost
             print(f"photo {i} : {gen['triangles']} triangles, modèle {gen['timings']['model_s']} s, "
                   f"maillage {gen['timings']['mesh_s']} s, texture {gen['timings']['texture_s']} s, pic {mem.gib} Gio")
             result = {"photo": str(photo.resolve()), "generation": gen}

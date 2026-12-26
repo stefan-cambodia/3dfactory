@@ -253,11 +253,17 @@ def cmd_reconstruct(cfg: dict, a) -> int:
     watch = power_watch.BatteryWatch(stop_percent=cfg["resources"].get("stop_battery_percent", 15),
                                      kill_percent=cfg["resources"].get("kill_battery_percent", 8),
                                      on_hard_exit=hard_exit)
-    with preflight.heavy_job_lock(), watch:
+    from processing import power_cost
+    with preflight.heavy_job_lock(), watch, power_cost.Meter() as meter:
         ok = chain.reconstruct(work / "images", work, report, lambda: _write(report_path, report), threads=threads,
                                memory_gb=memory, max_image_size=cfg["images"]["max_side_px"],
                                resolution_level=a.resolution_level, refine=a.refine, keep_ground=a.keep_ground,
                                single_camera=analysis["single_camera"], align_only=a.align_only)
+    # Coût réel en batterie, gardé dans le rapport ; `full` : rien n'a été repris d'un calcul précédent.
+    if cost := meter.result():
+        cost["full"] = bool(ok and not a.align_only and chain.full_run(report["stages"]))
+        report.setdefault("power", {})["reconstruct"] = cost
+        print(power_cost.phrase(cost))
     stopped = report["stages"].get("sfm", {}).get("stopped") or report["stages"].get("openmvs", {}).get("stopped")
     if stopped:
         report["stopped"] = {"reason": stopped, "at": time.strftime("%Y-%m-%d %H:%M:%S")}
@@ -340,9 +346,14 @@ def cmd_optimize(cfg: dict, a) -> int:
     elif a.longest:
         scale_args = ["--scale-longest", str(a.longest)]
     _invalidate_export(work, report)
-    with preflight.heavy_job_lock():
+    from processing import power_cost
+    with preflight.heavy_job_lock(), power_cost.Meter() as meter:
         ok = chain.optimize(work, report, lambda: _write(report_path, report), game_triangles=a.game_triangles,
                             game_texture=a.game_texture, scale_args=scale_args)
+    if cost := meter.result():
+        report.setdefault("power", {})["optimize"] = cost
+        _write(report_path, report)
+        print(power_cost.phrase(cost))
     if not ok:
         return 1
     stats = report["stages"]["blender"]["stats"]
@@ -497,12 +508,28 @@ def cmd_locate(cfg: dict, a) -> int:
     except FileNotFoundError as exc:
         raise Stop(str(exc)) from None
     loc = dict(meta.get("location") or {})
-    if "gps" not in loc and meta.get("method") == "photogrammétrie" and meta.get("id"):
+    if a.photos:
+        # Photos du lieu données à la main : pour un modèle importé ou construit, qui n'a pas de lot de photos.
+        photos = geolocation.photo_files([Path(p).expanduser() for p in a.photos])
+        gps = geolocation.from_photos(photos)
+        if not gps:
+            raise Stop(f"--photos : aucune position GPS dans {len(photos)} photo(s) (WhatsApp et Telegram la retirent)")
+        loc["gps"] = gps
+        if loc.get("pick") not in ("osm", "manual"):
+            loc["pick"] = "gps"
+        print(f"GPS de {gps['photos_with_gps']} photo(s) sur {gps['photos']} : ±{gps['uncertainty_m']:g} m")
+    elif "gps" not in loc and meta.get("method") == "photogrammétrie" and meta.get("id"):
         manifest = _manifest(cfg, meta["id"])
         originals = [_dirs(cfg, meta["id"])[0] / "original" / p["name"] for p in manifest["photos"]]
         loc["gps"] = geolocation.estimate(geolocation.read_positions(originals), len(originals))
         if loc["gps"]:
             loc["gps"]["first_photo"] = manifest["photos"][0]["name"]
+    elif not loc.get("gps") and meta.get("source_photos"):
+        # Modèle généré : il se place d'après les photos dont il est tiré.
+        loc["gps"] = geolocation.from_photos(meta["source_photos"])
+        if loc["gps"]:
+            print(f"GPS des photos sources : {loc['gps']['photos_with_gps']} sur {loc['gps']['photos']}, "
+                  f"±{loc['gps']['uncertainty_m']:g} m")
     if a.at:
         try:
             lat, lon = (float(x) for x in a.at.replace(" ", "").split(","))
@@ -637,20 +664,45 @@ def cmd_frame(cfg: dict, a) -> int:
     return 0
 
 
+def _day(iso: str | None) -> str:
+    """« 16/12 à 15 h 06 » (heure d'ici) d'une date ISO en temps universel, pour les messages."""
+    import calendar
+    try:
+        t = time.localtime(calendar.timegm(time.strptime(iso or "", "%Y-%m-%dT%H:%M:%SZ")))
+    except ValueError:
+        return iso or "date inconnue"
+    return time.strftime("%d/%m à %H h %M", t)
+
+
 def cmd_send(cfg: dict, a) -> int:
     from exporters import circuit_editor
 
     _guard(cfg, a, heavy=False, writes=False)
     try:
-        path, pkg = circuit_editor.send(cfg, a.ref, with_landmark=not a.no_landmark)
+        path, pkg = circuit_editor.send(cfg, a.ref, with_landmark=not a.no_landmark, again=a.again)
     except (OSError, ValueError) as exc:
         raise Stop(str(exc)) from None
     mark = pkg["landmark"]
+    if pkg.get("_unchanged"):
+        # Rien n'a changé depuis le dernier envoi : rien n'est réécrit, la réponse de l'éditeur est gardée.
+        answer = pkg.get("taken") or pkg.get("refused") or {}
+        print(f"déjà envoyé, rien n'a changé depuis : révision {pkg['revision']} du {_day(pkg.get('made'))} ({path})")
+        if pkg.get("status") == "taken":
+            print(f"  l'éditeur de circuits l'a prise le {_day(answer.get('date'))} : il n'y a rien à faire")
+        elif pkg.get("status") == "refused":
+            print(f"  l'éditeur de circuits l'a refusée le {_day(answer.get('date'))}"
+                  + (f" : « {answer['note']} »" if answer.get("note") else ""))
+        else:
+            print("  elle attend dans l'éditeur de circuits : l'ouvrir, onglet Objets, encadré « Arrivés de la "
+                  "Factory », bouton « Prendre ». Cela ne se fait pas ici.")
+        print("  pour renvoyer quand même le même contenu : chantrea-3d send … --again")
+        return 0
     print(f"envoyé à l'éditeur de circuits : {path} (révision {pkg['revision']})")
     print(f"  recette « {pkg['name']} » ({pkg['kind']}), {pkg['model']['parts']} pièces")
     print("  " + (f"monument à {mark['lat']}, {mark['lon']} ({pkg['position']['source']})" if mark
                   else "sans position : l'objet se posera à la main"))
     print(f"  git : {pkg['_git']}")
+    print("  suite, dans l'éditeur de circuits : onglet Objets, encadré « Arrivés de la Factory », bouton « Prendre »")
     return 0
 
 
@@ -898,6 +950,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--osm", action="store_true", help="chercher l'objet dans OpenStreetMap autour de la position GPS")
     p.add_argument("--pick", help="gps, manual, ou un élément OpenStreetMap (node/…, way/…) parmi les candidats")
     p.add_argument("--at", help="position saisie : latitude,longitude (degrés décimaux)")
+    p.add_argument("--photos", nargs="+", metavar="PHOTO",
+                   help="lire la position dans le GPS de ces photos du lieu (fichiers ou dossier) : modèle importé ou construit")
     p.add_argument("--heading", help="cap de la face avant, degrés depuis le nord ; « route » : vers la route")
     p.add_argument("--place", action="store_true", help="chercher la ville (limites administratives d'OSM ; fait avec --osm)")
     p.add_argument("--keep-name", action="store_true", help="ne pas prendre le nom de l'élément OpenStreetMap retenu")
@@ -917,6 +971,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("send", help="envoyer recette et position à l'éditeur de circuits (boîte de dépôt)")
     p.add_argument("ref", help="identifiant d'objet, ou dossier de modèle")
     p.add_argument("--no-landmark", action="store_true", help="la recette seule, sans position")
+    p.add_argument("--again", action="store_true",
+                   help="renvoyer même si rien n'a changé depuis le dernier envoi (nouvelle révision)")
     p.set_defaults(func=cmd_send)
     p = sub.add_parser("run", help="import, analyse, reconstruction, finition et export à la suite")
     p.add_argument("sources", nargs="+")

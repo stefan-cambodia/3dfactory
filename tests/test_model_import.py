@@ -82,14 +82,26 @@ def test_generated_model_is_published_with_a_library_card(tmp_path):
     (export / "mesh_stats.json").write_text(json.dumps({"bbox_size": [0.4, 0.3, 1.0], "high_triangles": 9,
                                                         "game_triangles": 5, "textures_game": [[512, 512]]}))
     folder_meta = {"method": "génératif", "engine": "TRELLIS.2", "warning": "inventé", "source_photos": ["a.jpg"],
-                   "created": "2026-12-04 22:35:17"}
+                   "created": "2026-12-04 22:35:17", "place": {"city": "Ville"},
+                   "location": {"lat": 10.5, "lon": 104.25, "uncertainty_m": 5.0, "source_kind": "gps", "source": "GPS"}}
     godot = {"model_high.glb": {"ok": True}, "model_game.glb": {"ok": True, "size": [0.4, 1.0, 0.3]}}
     meta = library.generated_metadata(folder_meta, export, "hippocampe", godot)
     assert meta["measured"] is False and meta["scale"]["known"] is False and meta["engine"] == "TRELLIS.2"
     entry = library.publish(export, tmp_path / "lib", category="statues", meta=meta)
     assert entry["id"] == "hippocampe" and entry["method"] == "génératif" and entry["size"]["y"] == 1.0
+    assert entry["location"]["lat"] == 10.5 and entry["place"]["city"] == "Ville"   # la position suit le modèle publié
     assert json.loads((tmp_path / "lib/objects/hippocampe/metadata.json").read_text())["warning"] == "inventé"
     assert not (export / "metadata.json").exists()                     # la fiche de génération reste à sa place
+    # Republié sans redire le nom ni la catégorie : ceux de la bibliothèque restent (la fiche est refaite sans eux).
+    lib = tmp_path / "lib"
+    library.publish(export, lib, replace=True, name="Hippocampe du quai",
+                    meta=library.generated_metadata(folder_meta, export, "hippocampe", godot))
+    entry = library.publish(export, lib, replace=True, meta=library.generated_metadata(folder_meta, export, "hippocampe", godot))
+    assert entry["name"] == "Hippocampe du quai" and entry["category"] == "statues"
+    assert library.read_index(lib)["objects"][0]["name"] == "Hippocampe du quai"
+    named = library.generated_metadata({**folder_meta, "name": "Seahorse"}, export, "hippocampe", godot)
+    assert library.publish(export, lib, replace=True, meta=named)["name"] == "Seahorse"      # le nom de la fiche prime
+    assert library.publish(export, lib, replace=True, name="Autre", category="art", meta=named)["category"] == "art"
     godot["model_game.glb"]["ok"] = False
     with pytest.raises(ValueError):
         library.publish(export, tmp_path / "lib", replace=True,

@@ -210,15 +210,16 @@ def object_summary(cfg: dict, object_id: str) -> dict:
         "located": bool(((meta or {}).get("location") or {}).get("lat")),
         "gap_deg": (stages.get("coverage") or {}).get("largest_azimuth_gap_deg"),
         "city": ((meta or {}).get("place") or {}).get("city"),
-        "sent": _delivery(cfg, meta),
+        "sent": _delivery(cfg, meta, object_id),
     }
 
 
-def _delivery(cfg: dict, meta: dict | None) -> dict | None:
-    """État du dernier envoi à l'éditeur de circuits, d'après la sorte de la recette."""
+def _delivery(cfg: dict, meta: dict | None, ref: str | None = None) -> dict | None:
+    """État du dernier envoi à l'éditeur de circuits, d'après la sorte de la recette ; avec `ref` (identifiant
+    d'objet ou dossier de modèle), dit aussi si le modèle a changé depuis cet envoi."""
     from exporters import circuit_editor
 
-    return circuit_editor.delivery(cfg, (((meta or {}).get("adapters") or {}).get("3d_buggy") or {}).get("kind"))
+    return circuit_editor.delivery(cfg, (((meta or {}).get("adapters") or {}).get("3d_buggy") or {}).get("kind"), ref)
 
 
 # ------------------------------------------------------------------------------------------- images de vidéo
@@ -432,7 +433,16 @@ def object_detail(cfg: dict, object_id: str) -> dict:
         "situate": situate_problem(work),
         "crop": crop.state(work, report),
         "files": files,
+        # Durée et coût en batterie des reconstructions déjà faites, pour annoncer la suivante.
+        "costs": reconstruct_costs(cfg),
+        "power": report.get("power"),
     }
+
+
+def reconstruct_costs(cfg: dict) -> dict:
+    from processing import chain, power_cost
+
+    return power_cost.summary(chain.past_reconstructions(cfg["paths"]["workspace"]))
 
 
 def save_crop(cfg: dict, body: dict) -> dict:
@@ -470,7 +480,7 @@ def generated_models(cfg: dict) -> list[dict]:
                     "inputs": [f"{rel}/{p.name}" for p in sorted(d.glob("input_*.png"))],
                     "library_id": importer.slugify(d.name), "published": importer.slugify(d.name) in published,
                     "buggy": (meta.get("adapters") or {}).get("3d_buggy"), "location": meta.get("location"), "place": meta.get("place"),
-                    "sent": _delivery(cfg, meta)})
+                    "sent": _delivery(cfg, meta, rel)})
     out.sort(key=lambda m: m.get("created") or "", reverse=True)
     return out
 
@@ -503,7 +513,7 @@ def imported_models(cfg: dict) -> list[dict]:
                               if (d / "export" / v).is_file()},
                     "published": meta.get("id") in published,
                     "buggy": (meta.get("adapters") or {}).get("3d_buggy"), "location": meta.get("location"), "place": meta.get("place"),
-                    "sent": _delivery(cfg, meta)})
+                    "sent": _delivery(cfg, meta, rel)})
     out.sort(key=lambda m: m.get("created") or "", reverse=True)
     return out
 
@@ -809,7 +819,7 @@ def build_job(cfg: dict, body: dict) -> tuple[str, str, str | None, list[str]]:
             ref = need_id()
         argv = cli + [kind, ref]
         if kind == "send":
-            argv += flag("no_landmark", "--no-landmark")
+            argv += flag("no_landmark", "--no-landmark") + flag("again", "--again")
             return kind, f"Envoi de {Path(ref).name} à l'éditeur de circuits", ref, argv
         argv += flag("osm", "--osm") + flag("place", "--place") + flag("keep_name", "--keep-name")
         pick = str(o.get("pick") or "")

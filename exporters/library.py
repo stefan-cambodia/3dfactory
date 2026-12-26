@@ -4,8 +4,9 @@
     library/objects/<id>/buggy/recipe.json, …       recette 3D Buggy, si elle a été faite (exporters/buggy.py)
     library/index.json
 
-La bibliothèque ne dépend d'aucun jeu : chaque jeu a son adaptateur, qui lit ce catalogue. Les fiches ne
-contiennent ni chemin du disque, ni nom de fichier des photos, ni position : elles peuvent suivre le modèle.
+La bibliothèque ne dépend d'aucun jeu : chaque jeu a son adaptateur, qui lit ce catalogue. Une fiche porte au
+plus une position, celle de l'objet (jamais celles des photos), pour le placer dans l'éditeur de circuits : la
+bibliothèque reste sur le disque de données et n'entre pas dans le dépôt public.
 """
 from __future__ import annotations
 
@@ -101,7 +102,8 @@ def generated_metadata(folder_meta: dict, export_dir: Path, model_id: str, godot
     stats = json.loads((Path(export_dir) / "mesh_stats.json").read_text(encoding="utf-8"))
     game = godot.get("model_game.glb", {})
     size = game.get("size") or [stats["bbox_size"][0], stats["bbox_size"][2], stats["bbox_size"][1]]
-    keep = ("engine", "engine_license", "engine_commit", "device", "warning", "azimuths_deg", "adapters")
+    keep = ("engine", "engine_license", "engine_commit", "device", "warning", "azimuths_deg", "adapters",
+            "location", "place", "names", "name_from", "name_source", "name_previous", "wikidata")
     return {
         "id": model_id, "name": folder_meta.get("name") or model_id, "category": folder_meta.get("category"),
         "method": "génératif", "measured": False,
@@ -152,6 +154,10 @@ def publish(export_dir: Path, library: Path, *, category: str | None = None, nam
 
     Refuse un modèle que Godot n'a pas chargé, et un objet déjà publié sauf `replace`. `meta` : fiche à
     publier, quand elle n'est pas export/metadata.json (modèle généré : voir generated_metadata).
+
+    Une republication garde le nom et la catégorie déjà donnés dans la bibliothèque, quand on n'en donne pas
+    d'autres et que la fiche n'en porte pas : la fiche d'un modèle généré est refaite à chaque fois, sans le
+    nom choisi à la première publication (« Calmar géant de Kep » redevenait « calmar-kep »).
     """
     export_dir, library = Path(export_dir), Path(library)
     meta_path = export_dir / "metadata.json"
@@ -169,10 +175,18 @@ def publish(export_dir: Path, library: Path, *, category: str | None = None, nam
     if target.exists() and not replace:
         raise FileExistsError(f"{meta['id']} est déjà dans la bibliothèque : --replace pour le remplacer")
     now = time.strftime("%Y-%m-%d %H:%M:%S")
+    try:
+        previous = json.loads((target / "metadata.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        previous = {}
     if category is not None:
         meta["category"] = category
+    elif meta.get("category") is None and previous.get("category") is not None:
+        meta["category"] = previous["category"]
     if name is not None:
         meta["name"] = name
+    elif meta.get("name") in (None, "", meta["id"]) and previous.get("name") not in (None, "", meta["id"]):
+        meta["name"] = previous["name"]
     meta["published"] = now
     if credit:
         meta["credit"] = credit

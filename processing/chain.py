@@ -46,6 +46,43 @@ def machine_state() -> dict:
     return state
 
 
+def full_run(stages: dict) -> bool:
+    """Vrai si la dernière reconstruction a tout calculé, sans reprendre une étape déjà faite : sa durée et son
+    coût en batterie valent alors pour annoncer la suivante (processing/power_cost.py)."""
+    timings = stages.get("sfm", {}).get("timings") or {}
+    steps = stages.get("openmvs", {}).get("steps") or []
+    return all(k in timings for k in ("extraction_s", "matching_s", "mapping_s", "undistort_s")) \
+        and bool(steps) and not any(s.get("skipped") for s in steps)
+
+
+def past_reconstructions(workspace: Path) -> list[dict]:
+    """Les reconstructions complètes déjà faites, d'après les rapports des objets : photos, durée, coût mesuré.
+
+    Écartés : les essais (`_…`), les reprises, et les lots dont moins des trois quarts des photos se sont
+    alignées (le calcul dense y est bien plus court qu'il ne le serait pour un lot qui se raccorde)."""
+    runs = []
+    if not Path(workspace).is_dir():
+        return runs
+    for path in sorted(Path(workspace).glob("*/report.json")):
+        if path.parent.name.startswith("_"):
+            continue
+        try:
+            report = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        stages = report.get("stages") or {}
+        sfm = stages.get("sfm") or {}
+        photos, seconds = (report.get("photos") or {}).get("used"), report.get("reconstruct_seconds")
+        if not (report.get("reconstructed") and photos and seconds and full_run(stages)):
+            continue
+        if not sfm.get("images") or sfm.get("registered", 0) / sfm["images"] < 0.75:
+            continue
+        power = (report.get("power") or {}).get("reconstruct")
+        runs.append({"id": path.parent.name, "photos": photos, "seconds": seconds,
+                     "power": power if (power or {}).get("full") else None})
+    return runs
+
+
 def orientation_args(report: dict) -> list[str]:
     """Verticale pour Blender : normale du sol si le détourage l'a trouvé, sinon celle des caméras."""
     plane = report["stages"].get("ground", {}).get("plane", {})

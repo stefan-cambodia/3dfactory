@@ -66,7 +66,7 @@ def test_package_is_committed_when_the_box_is_a_git_repo(tmp_path):
     subprocess.run(["git", "init", "-q", str(box)], check=True)
     for k, v in (("user.name", "essai"), ("user.email", "essai@example.invalid")):
         subprocess.run(["git", "-C", str(box), "config", k, v], check=True)
-    _, pkg = circuit_editor.send(cfg, "lampe")
+    _, pkg = circuit_editor.send(cfg, "lampe", again=True)
     assert pkg["_git"] == "commit fait (dépôt local, sans dépôt distant)"
     log = subprocess.run(["git", "-C", str(box), "log", "--format=%s", "--name-only"], capture_output=True, text=True).stdout
     assert "Envoi lampe, révision 2" in log and "lampe.json" in log and "lampe.png" in log
@@ -74,15 +74,81 @@ def test_package_is_committed_when_the_box_is_a_git_repo(tmp_path):
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
     subprocess.run(["git", "-C", str(box), "remote", "add", "origin", str(remote)], check=True)
     subprocess.run(["git", "-C", str(box), "push", "-q", "-u", "origin", "HEAD"], check=True, capture_output=True)
-    _, pkg = circuit_editor.send(cfg, "lampe")
+    _, pkg = circuit_editor.send(cfg, "lampe", again=True)
     assert pkg["_git"] == "commit fait et envoyé"
     # L'éditeur prend le paquet sans commit (status et taken réécrits) ; l'envoi suivant garde cette réponse à part.
     path = box / "lampe.json"
     text = path.read_text(encoding="utf-8")
     path.write_text(text.replace('"status": "new"', '"status": "taken"').replace(
         '"taken": null', '"taken": {"date": "2026-12-06T08:00:00Z", "note": "pris"}'), encoding="utf-8")
-    circuit_editor.send(cfg, "lampe")
+    circuit_editor.send(cfg, "lampe", again=True)
     log = subprocess.run(["git", "-C", str(box), "log", "--format=%s", "-3"], capture_output=True, text=True).stdout
     assert log.splitlines()[:2] == ["Envoi lampe, révision 4", "Réponse de l'éditeur : lampe (taken)"]
     shown = subprocess.run(["git", "-C", str(box), "show", "HEAD~1:lampe.json"], capture_output=True, text=True).stdout
     assert '"status": "taken"' in shown
+
+
+def _taken(path):
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace('"status": "new"', '"status": "taken"').replace(
+        '"taken": null', '"taken": {"date": "2026-12-16T08:06:00Z", "note": "pris"}'), encoding="utf-8")
+
+
+def test_sending_the_same_thing_again_changes_nothing(tmp_path):
+    """Vu les 16 et 17 décembre : chaque clic sur « Envoyer » remettait à « new » un paquet déjà pris."""
+    cfg, box = _model(tmp_path)
+    path, first = circuit_editor.send(cfg, "lampe")
+    # Le monument garde sa date d'ajout : un envoi fait un autre jour n'est pas un changement.
+    pkg = json.loads(path.read_text())
+    pkg["landmark"]["added"] = "2026-12-01"
+    path.write_text(json.dumps(pkg, indent=1, ensure_ascii=False), encoding="utf-8")
+    _taken(path)
+    before = path.read_bytes()
+    _, again = circuit_editor.send(cfg, "lampe")
+    assert again["_unchanged"] and again["revision"] == 1 and again["status"] == "taken"
+    assert again["taken"]["note"] == "pris" and path.read_bytes() == before
+    assert circuit_editor.delivery(cfg, "lampe", "lampe")["changed"] is False
+    # Forcé : nouvelle révision du même contenu, date d'ajout gardée.
+    _, forced = circuit_editor.send(cfg, "lampe", again=True)
+    assert forced["revision"] == 2 and forced["status"] == "new" and forced["landmark"]["added"] == "2026-12-01"
+    # La recette change : c'est un vrai nouvel envoi.
+    recipe = tmp_path / "data" / "workspace" / "lampe" / "export" / "buggy" / "recipe.json"
+    recipe.write_text(json.dumps({"v": 1, "kinds": {"lampe": {"name": "Lampe", "parts": [{"s": "box"}]}}}))
+    assert circuit_editor.delivery(cfg, "lampe", "lampe")["changed"] is True
+    _, changed = circuit_editor.send(cfg, "lampe")
+    assert changed["revision"] == 3 and "_unchanged" not in changed
+    # Une image refaite aussi.
+    (tmp_path / "data" / "workspace" / "lampe" / "export" / "preview.png").write_bytes(b"autre image")
+    assert circuit_editor.delivery(cfg, "lampe", "lampe")["changed"] is True
+    assert circuit_editor.send(cfg, "lampe")[1]["revision"] == 4
+
+
+def test_delivery_tells_a_position_added_after_the_send_and_another_model(tmp_path):
+    import os
+    cfg, box = _model(tmp_path, location=False)
+    path, pkg = circuit_editor.send(cfg, "lampe")
+    assert pkg["landmark"] is None
+    state = circuit_editor.delivery(cfg, "lampe", "lampe")
+    assert state["changed"] is False and state["landmark"] is False
+    # La position arrive après l'envoi (chantrea-3d locate) : le paquet est à renvoyer.
+    meta_path = tmp_path / "data" / "workspace" / "lampe" / "export" / "metadata.json"
+    meta = json.loads(meta_path.read_text())
+    meta["location"] = {"lat": 10.5, "lon": 104.25, "uncertainty_m": 5.0, "source_kind": "gps", "source": "GPS",
+                        "heading": None, "gps": {"first_photo": "a.jpg"}, "pick": "gps"}
+    meta_path.write_text(json.dumps(meta))
+    later = os.path.getmtime(meta_path) + 3600
+    os.utime(meta_path, (later, later))
+    assert circuit_editor.delivery(cfg, "lampe", "lampe")["changed"] is True
+    assert circuit_editor.send(cfg, "lampe")[1]["landmark"]["lat"] == 10.5
+    # Envoyé exprès sans position alors qu'elle existait : rien à renvoyer.
+    path.unlink()
+    old = os.path.getmtime(meta_path) - 7200
+    os.utime(meta_path, (old, old))
+    circuit_editor.send(cfg, "lampe", with_landmark=False)
+    assert circuit_editor.delivery(cfg, "lampe", "lampe")["changed"] is False
+    # Un autre modèle de la même sorte est dans la boîte : on le dit, sans parler de changement.
+    sent = json.loads(path.read_text())
+    sent["model"]["factory_ref"] = "lampe-avec-socle"
+    path.write_text(json.dumps(sent))
+    state = circuit_editor.delivery(cfg, "lampe", "lampe")
+    assert state["other"] == "lampe-avec-socle" and "changed" not in state

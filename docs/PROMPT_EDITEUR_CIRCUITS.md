@@ -28,9 +28,9 @@ Ce dossier est **retenu** le 5 décembre 2026. L'utilisateur a dit : « les 2 di
  "made": "2026-12-05T04:10:00Z", "by": "chantrea-3d-factory", "credit": "Chantrea Systems",
  "recipe": {"name": "Rond-point au globe", "by": "Chantrea Systems", "parts": [ … ]},
  "landmark": {"id": "rond-point-globe", "kind": "rond_point_globe", "lat": 11.0000412, "lon": 104.5000218,
-              "heading": null, "size": 1, "photo": "20261205_071531.heic", "osm": "node/6179966386",
+              "heading": null, "size": 1, "photo": "20261205_071531.heic", "osm": "node/1234567890",
               "added": "2026-12-05"},
- "position": {"source_kind": "osm", "source": "OpenStreetMap node/6179966386, monument « … », à 9.5 m de la position GPS",
+ "position": {"source_kind": "osm", "source": "OpenStreetMap node/1234567890, monument « … », à 9.5 m de la position GPS",
               "uncertainty_m": 2.0, "attribution": "© OpenStreetMap contributors (ODbL)"},
  "model": {"factory_ref": "rdpoint", "method": "photogrammétrie", "measured": true,
            "scale": "échelle mesurée du modèle (mètres)", "size_m": [2.6, 2.4, 2.3], "parts": 158, "cost": 1900,
@@ -71,7 +71,7 @@ Le GPS d'un téléphone est trop grossier pour placer un monument. Mesuré le 5 
 - le centre de ces positions tombe sur l'objet à 8 à 16 m près, assez pour poser un monument de rond-point sur la chaussée ;
 - elles ne donnent ni le cap ni l'échelle.
 
-OpenStreetMap, lui, avait le monument du rond-point (« Seals with globe & heart », `node/6179966386`), à 9,5 m de la position GPS.
+OpenStreetMap, lui, avait le monument du rond-point (« Seals with globe & heart », `node/…`), à 9,5 m de la position GPS.
 
 La Factory recale donc ainsi (code : `processing/geolocation.py` et `processing/osm_snap.py`, dans le dépôt public de la Factory). Ce serait bien que l'éditeur fasse **la même chose**, pour que les deux tombent au même endroit :
 

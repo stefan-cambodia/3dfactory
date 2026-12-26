@@ -245,6 +245,9 @@ def import_model(cfg: dict, source: Path, *, model_id: str, name: str | None = N
         meta["adapters"] = {buggy.TARGET: kept}
     elif (export / "buggy").is_dir():
         shutil.rmtree(export / "buggy")
+    # Un modèle réimporté garde sa position, sa ville et son nom OpenStreetMap (ils ne dépendent pas du fichier).
+    from processing import geolocation
+    meta.update(geolocation.carry(previous, None))
     library._write_json(export / "metadata.json", meta)
     (d / "report.json").write_text(json.dumps({"conversion": conv, "textures": tex, "finish": fin, "godot": godot},
                                               indent=1, ensure_ascii=False), encoding="utf-8")

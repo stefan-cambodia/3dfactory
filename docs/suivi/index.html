@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Suivi Chantrea 3D Factory</title>
+<meta name="claude:search" content="Page de suivi du projet Chantrea 3D Factory, une chaîne qui transforme des photos d'objets réels en modèles 3D pour des jeux Godot. On y lit l'étape en cours, ce qui est fait, ce qui vient, ce qui est attendu de l'utilisateur, l'état de la machine et le journal daté. Tableau de bord en une colonne, en français.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=IBM+Plex+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
@@ -216,7 +217,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <p class="eyebrow">Suivi du projet</p>
   <h1>Chantrea 3D Factory</h1>
   <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
-  <p class="stamp">Mis à jour le <b id="maj">11 décembre 2026</b>. Étape en cours : <b id="etape">phase 4 ; premier aller-retour réel fait : le rond-point est dans 3D Buggy</b>.</p>
+  <p class="stamp">Mis à jour le <b id="maj">26 décembre 2026</b>. Étape en cours : <b id="etape">phase 4 ; sept modèles dans la bibliothèque et dans la boîte de l'éditeur de circuits, dont les cinq monuments de Kep</b>.</p>
 </header>
 
 <section id="phases" aria-label="Phases">
@@ -224,7 +225,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <li class="done"><span class="num">Phase 1</span><span class="name">Audit</span><span class="state">Terminé</span></li>
     <li class="open"><span class="num">Phase 2</span><span class="name">Architecture</span><span class="state">Retenue, un point ouvert</span></li>
     <li class="done"><span class="num">Phase 3</span><span class="name">Installation</span><span class="state">Faite le 3/12</span></li>
-    <li class="open"><span class="num">Phase 4</span><span class="name">Tests</span><span class="state">Synthèse OK, vraies photos à faire</span></li>
+    <li class="open"><span class="num">Phase 4</span><span class="name">Tests</span><span class="state">Synthèse OK, sept modèles d'objets réels</span></li>
     <li><span class="num">Phase 5</span><span class="name">Production</span><span class="state">À venir</span></li>
   </ol>
 </section>
@@ -235,6 +236,14 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Fait</h3>
       <ul id="fait">
+        <li><b>Garuda et dauphins de Kep recalés et renvoyés</b> (26 décembre, 13 h, à ton accord) : tous deux sont au centre d'un rond-point qu'OpenStreetMap connaît, la position passe de ±28 m et ±15 m à <b>±2 m</b>. Garuda révision 6, dauphins révision 4. Pour les dauphins, le rond-point était à 19 m de la moyenne GPS, hors du rayon : je l'ai choisi après contrôle (photos, seul rond-point à 200 m, 4 positions GPS seulement pour 25 photos). La bibliothèque a maintenant aussi leur recette 3D Buggy. Les cinq monuments de Kep ont une position.</li>
+        <li><b>Trois monuments de Kep renvoyés avec leur position</b> (26 décembre, à ton accord) : calmar (révision 2), statue dorée (révision 3), coquillage (révision 2). <b>Statue recalée sur OpenStreetMap, à ±2 m</b> : le monument trouvé est sans nom, je l'ai vérifié sur les deux photos (il est entre les deux prises de vue, et l'éclairage concorde). Calmar et coquillage ne sont pas dans OpenStreetMap : ils gardent la position des photos, à ±15 m. Les trois sont republiés dans la bibliothèque, avec leur ville.</li>
+        <li><b>Une republication ne perd plus le nom</b> (26 décembre) : « Calmar géant de Kep » serait redevenu « calmar-kep ». Trouvé par un essai à blanc avant de republier, corrigé et testé.</li>
+        <li><b>Un envoi identique ne crée plus de révision</b> (26 décembre). Les 16 et 17 décembre, chaque clic sur « Envoyer » remettait « à prendre » un paquet déjà pris : le Garuda en est à la révision 5 sans que rien ait changé. Maintenant rien n'est réécrit, et la fiche dit où en est le paquet : pris, en attente dans l'éditeur (avec le chemin jusqu'au bouton « Prendre »), ou modèle changé depuis, à renvoyer.</li>
+        <li><b>Un modèle généré a une position</b> (26 décembre) : elle est lue dans le GPS des photos dont il est tiré, à ±15 m (c'est la position du photographe). Fait pour la statue dorée, le calmar et le coquillage de Kep, partis sans position le 16. Renvoyés le jour même, à ton accord.</li>
+        <li><b>Coût en batterie mesuré dans chaque calcul</b> (26 décembre, étape 12) : énergie lue en wattheures au début et à la fin d'une reconstruction, d'une finition ou d'une génération, qu'elle soit lancée par l'interface ou par la commande. La durée annoncée vient de trois reconstructions réelles : 0,29 à 0,67 minute par photo. Le coût en pour-cent s'affichera dès la prochaine reconstruction. 118 tests réussis.</li>
+        <li><b>Cinq monuments de la boucle de Kep</b> (16 décembre, 629 photos du 15) : Garuda du rond-point et dauphins bleus par photogrammétrie ; statue dorée et calmar géant générés par TRELLIS.2 ; coquillage « I ♥ Kep » construit à la main en formes simples. Tous publiés, avec leur recette 3D Buggy, et envoyés à l'éditeur de circuits. Première découpe sur un vrai modèle (gazon des dauphins).</li>
+        <li><b>Galerie « Modèles Chantrea »</b> refaite le 26 décembre : 11 modèles, avec une troisième famille, « construits à la main ». Les essais ratés n'y figurent pas.</li>
         <li><b>Découpe dans la vue 3D</b> (11 décembre) : bouton « ✂ Découper ». Des boîtes retirent un passant, un véhicule ou un bout de décor, avec aperçu en direct ; la finition suivante les applique au maillage d'origine, et l'échelle n'est plus perdue quand on refait la finition. Essayée sur un objet fabriqué (KODAK non monté). 109 tests réussis.</li>
         <li><b>Fiches équilibrées</b> (10 décembre, soir) : les cartes du bas se partagent entre les deux colonnes selon leur hauteur, au lieu de s'empiler à droite ; raccourcis au-dessus des deux colonnes. Sur le rond-point, l'écart passe de 2 050 à 430 px. 103 tests réussis.</li>
         <li><b>Révision 2 prise par l'éditeur</b> le 10 décembre à 20 h 37 : le rond-point à 4,77 m est dans le circuit test5, à la place de la révision 1.</li>
@@ -301,14 +310,15 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Prochaine étape</h3>
       <ul id="ensuite">
-        <li><b>Côté manquant du rond-point</b> : toujours pas photographié (22 photos).</li>
+        <li><b>Côté manquant du rond-point de Kampot</b> : toujours pas photographié (22 photos).</li>
         <li><b>Outils</b> :
           <ul>
-            <li>découpe : essai sur un vrai modèle ;</li>
-            <li>coût réel des calculs en batterie ;</li>
-            <li>vraie vidéo de téléphone ;</li>
-            <li>adaptateur Cambodia Rally.</li>
+            <li>variante d'un modèle généré (socle ajouté) : lui donner son aperçu et sa version jeu ;</li>
+            <li>garder dans la bibliothèque la hauteur donnée à un modèle généré ;</li>
+            <li>vraie vidéo de téléphone ou de GoPro ;</li>
+            <li>repérer les monuments le long des balades.</li>
           </ul></li>
+        <li><b>Adaptateur Cambodia Rally</b> : bloqué par le jeu, qui ne lit pas encore les recettes.</li>
         <li><b>Plus tard</b> : les monuments envoyés par d'autres personnes, après tes décisions.</li>
         <li>Feuille de route complète : <code>docs/FEUILLE_DE_ROUTE.md</code>.</li>
       </ul>
@@ -316,9 +326,11 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card ask">
       <h3>J'attends de toi</h3>
       <ul id="attente">
-        <li><b>Rond-point</b> : le côté manquant reste à photographier.</li>
-        <li><b>Interface</b> : la relancer (<code>./chantrea-3d-gui --stop</code>, puis le menu) pour voir les changements du 10 décembre.</li>
-                <li><b>GitHub</b> : tout est poussé, découpe comprise (<code>67fb3e5</code>, 11 décembre) ; je ne pousse que sur ta demande.</li>
+        <li><b>Dans l'éditeur de circuits</b> (onglet Objets, encadré « Arrivés de la Factory ») : prendre les cinq monuments de Kep, renvoyés avec leur position : Garuda (révision 6), dauphins (révision 4), statue dorée (révision 3), calmar (révision 2), coquillage (révision 2). Le rond-point de Kampot y attend aussi, identique à ce qui est déjà pris.</li>
+        <li><b>Statue dorée</b> : la bibliothèque a la version sans socle, l'éditeur la version avec socle. Laquelle garder ?</li>
+        <li><b>Coquillage</b> : OpenStreetMap a un monument sans nom à 16 m de la photo. D'après les ombres, ce n'est pas lui ; dis-moi si tu sais que si.</li>
+        <li><b>GitHub</b> : le travail du 26 décembre n'est ni commité ni poussé (dernier envoi : <code>86889b3</code>, 11 décembre) ; je ne pousse que sur ta demande.</li>
+        <li><b>Rond-point de Kampot</b> : le côté manquant reste à photographier.</li>
       </ul>
     </div>
   </div>
@@ -329,12 +341,12 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <div class="tiles">
     <div class="tile ok">
       <span class="label">Disque interne, libre</span>
-      <span class="value" id="nvme-libre">161 Gio</span>
-      <span class="sub">sur 954 Gio, relevé le 10/12. 15 Gio au début de l'audit.</span>
+      <span class="value" id="nvme-libre">122 Gio</span>
+      <span class="sub">sur 954 Gio, relevé le 26/12. 15 Gio au début de l'audit.</span>
     </div>
     <div class="tile ok">
       <span class="label">Disque externe, libre</span>
-      <span class="value" id="ext-libre">351 Gio</span>
+      <span class="value" id="ext-libre">346 Gio</span>
       <span class="sub">sur 932 Gio. exFAT, 100 Mo/s mesurés.</span>
     </div>
     <div class="tile warn">
@@ -430,7 +442,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
       <tbody id="godot-lignes">
         <tr><td class="k">Bibliothèque générique</td><td>Un dossier par objet (GLB haute résolution, GLB jeu, miniature, fiche) et un catalogue <code>index.json</code>. Ne dépend d'aucun jeu. La fiche donne la taille, l'échelle connue ou non, et une boîte de collision.</td><td><span class="pill ok">En place</span></td></tr>
         <tr><td class="k">3D Buggy</td><td>Ne charge aucun GLB : un modèle y entre en recette de pièces simples (voie choisie le 4/12), écrite par le script de l'éditeur de circuits et contrôlée par le code du jeu. À coller dans l'atelier de l'éditeur.</td><td><span class="pill ok">En place</span></td></tr>
-        <tr><td class="k">Cambodia Rally</td><td>Dérivé de 3D Buggy. La pose d'objets n'y est pas encore câblée de bout en bout.</td><td><span class="pill">Adaptateur à écrire</span></td></tr>
+        <tr><td class="k">Cambodia Rally</td><td>Dérivé de 3D Buggy. Vérifié le 26/12 : aucune de ses branches ne lit les recettes de 3D Buggy, et sa branche principale n'a pas les circuits personnalisés. L'adaptateur attend que le jeu reçoive les recettes.</td><td><span class="pill">Bloqué par le jeu</span></td></tr>
         <tr><td class="k">Autres jeux</td><td>Chacun recevra son adaptateur, à partir de la même bibliothèque.</td><td><span class="pill">Plus tard</span></td></tr>
       </tbody>
     </table>
@@ -480,6 +492,54 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
 <section id="journal">
   <h2>Journal</h2>
   <ol class="journal" id="journal-lignes">
+    <li>
+      <time datetime="2026-12-26T13:15">26 décembre 2026, 13 h 15</time>
+      <p>À ton accord : Garuda et dauphins de Kep recalés sur le centre de leur rond-point (±2 m), republiés avec leur recette et renvoyés à l'éditeur (Garuda révision 6, dauphins révision 4). OpenStreetMap nomme « Vishnu Statue » le monument du rond-point des dauphins : nom non repris. Les cinq monuments de Kep ont une position, trois à ±2 m, deux à ±15 m. 118 tests réussis. Batterie : 78 %.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-26T10:20">26 décembre 2026, 10 h 20</time>
+      <p>À ton accord : recalage sur OpenStreetMap, puis renvoi. Statue dorée recalée à ±2 m (monument sans nom, vérifié sur les photos). Calmar et coquillage absents d'OpenStreetMap, gardés à ±15 m. Les trois republiés dans la bibliothèque et renvoyés à l'éditeur : calmar révision 2, statue révision 3, coquillage révision 2, à prendre dans l'éditeur. Défaut corrigé en chemin : une republication perdait le nom d'un modèle généré. 118 tests réussis. Batterie : 81 %.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-26T10:10">26 décembre 2026, 10 h 10</time>
+      <p>Reprise après dix jours. Journal du 16 décembre reconstitué d'après les traces. Deux défauts corrigés : un envoi identique à l'éditeur ne crée plus de révision, et un modèle généré reçoit la position de ses photos sources (fait pour la statue, le calmar et le coquillage de Kep, non renvoyés). Étape 12 : chaque calcul mesure son coût en batterie. Adaptateur Cambodia Rally : bloqué, le jeu ne lit pas les recettes. Galerie refaite, 11 modèles. 118 tests réussis. Rien de commité ni de poussé.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-16T15:45">16 décembre 2026, 15 h 45</time>
+      <p>Coquillage « I ♥ Kep » : TRELLIS.2 a échoué sur les lames fines (masse floue), donc construit à la main en formes simples (13 lames en éventail, enseigne, cœur, socle ; 4 m de haut). Importé, publié, recette de 138 pièces envoyée à l’éditeur sans position. Les cinq monuments de la boucle de Kep sont faits.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-16T15:20">16 décembre 2026, 15 h 20</time>
+      <p>Calmar géant de Kep (la sculpture prise d’abord pour un crabe) : généré par TRELLIS.2 à partir de deux vues opposées, qualité moyenne. 8 m de long, recette de 167 pièces publiée et envoyée à l’éditeur sans position. Les trois premiers monuments de Kep sont pris dans l’éditeur, dont l’entrée de menu a été remise à jour.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-16T15:10">16 décembre 2026, 15 h 10</time>
+      <p>Statue dorée de Kep, révision 2 : socle cubique de 2,5 m (estimation) ajouté au modèle (<code>statue-doree-kep-socle</code>). Recette de 128 pièces, 6,4 m de haut, envoyée à l’éditeur.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-16T14:50">16 décembre 2026, 14 h 50</time>
+      <p>Statue dorée de Kep : la photogrammétrie n’a raccordé que 7 photos sur 18 (surface dorée), donc génération TRELLIS.2 à partir de deux photos, face recadrée au-dessus du socle et dos. Modèle généré, non mesuré, sans socle, 4 m de haut. Recette 3D Buggy de 185 pièces envoyée à l’éditeur sans position.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-16T12:45">16 décembre 2026, 12 h 45</time>
+      <p>Dauphins bleus de Kep publiés dans la bibliothèque. Recette 3D Buggy de 171 pièces contrôlée sur le jeu à jour (d7ba839) et envoyée à l’éditeur (révision 1).</p>
+    </li>
+    <li>
+      <time datetime="2026-12-16T12:30">16 décembre 2026, 12 h 30</time>
+      <p>Dauphins bleus de Kep (<code>dauphins-kep</code>) reconstruits : 20 photos alignées sur 25, 7 minutes de calcul. Échelle fixée à 5 m de haut, morceau de gazon détaché retiré par une boîte de découpe. 142 467 triangles, version jeu de 5 000. Non publié.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-16T11:15">16 décembre 2026, 11 h 15</time>
+      <p>Garuda de Kep : échelle fixée (rond-point d’environ 10 m), publié dans la bibliothèque, recette 3D Buggy de 148 pièces envoyée à l’éditeur (révision 1).</p>
+    </li>
+    <li>
+      <time datetime="2026-12-16T10:50">16 décembre 2026, 10 h 50</time>
+      <p>Garuda du rond-point de Kep (<code>garuda-kep</code>) reconstruit : 50 photos alignées sur 53, 48 690 triangles, version jeu de 5 000 triangles, contrôle Godot correct. Échelle réelle pas encore fixée. Non publié.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-16T09:00">16 décembre 2026</time>
+      <p>Boucle du marché au crabe de Kep (629 photos du 15/12) : extraite sur KODAK, tracé GPS de 4,5 km, 48 groupes de photos. Cinq monuments à modéliser (statue dorée, crabe géant, coquillage « I ♥ Kep », dauphins bleus, Garuda du rond-point). Les autres groupes sont des tours sur place servant de référence pour la route. Aucun calcul lourd lancé.</p>
+    </li>
     <li>
       <time datetime="2026-12-11T10:00">11 décembre 2026</time>
       <p>Découpe dans la vue 3D (étape 11) : boîtes tracées sur le modèle, aperçu en direct, appliquées à la finition. La finition reprend maintenant l'échelle précédente. Poussé sur GitHub (<code>67fb3e5</code>).</p>

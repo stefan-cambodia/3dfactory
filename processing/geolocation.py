@@ -24,6 +24,7 @@ from pathlib import Path
 
 R_EARTH = 6378137.0
 MIN_UNCERTAINTY_M = 5.0
+FEW_FIXES_UNCERTAINTY_M = 15.0     # moins de trois positions distinctes : on ne sait pas où est l'objet autour
 
 
 def read_positions(photos: list[Path]) -> list[dict]:
@@ -72,6 +73,53 @@ def estimate(positions: list[dict], photos_total: int) -> dict | None:
         "heading": None,
         "note": "ni cap ni échelle : le GPS d'un téléphone est trop grossier pour les donner",
     }
+
+
+def from_photos(photos: list) -> dict | None:
+    """Position tirée du GPS d'un lot de photos (fichiers existants seulement), avec le nom de la première ; None
+    si aucune ne porte de position. Sert aux modèles qui n'ont pas de lot importé : un modèle généré se place
+    d'après les photos dont il est tiré, un modèle importé d'après des photos du lieu."""
+    photos = [Path(p) for p in photos if Path(p).is_file()]
+    gps = estimate(read_positions(photos), len(photos))
+    if gps:
+        gps["first_photo"] = photos[0].name
+        if gps["distinct_fixes"] < 3:
+            # Une ou deux positions : ce n'est pas un tour de l'objet, dont le centre tomberait sur lui. La position
+            # est celle du photographe, à la distance de prise de vue (5 à 15 m pour un monument cadré en entier).
+            gps["uncertainty_m"] = max(gps["uncertainty_m"], FEW_FIXES_UNCERTAINTY_M)
+            gps["source"] = "GPS des photos sources (position du photographe, à quelques mètres de l'objet)"
+            gps["note"] = "une ou deux positions seulement : l'objet est à quelques mètres ; ni cap ni échelle"
+    return gps
+
+
+def photo_files(sources: list) -> list[Path]:
+    """Photos nommées par `sources` : des fichiers, ou des dossiers dont on prend les images (sans descendre)."""
+    kinds = {".jpg", ".jpeg", ".heic", ".heif", ".png", ".tif", ".tiff", ".webp"}
+    out: list[Path] = []
+    for src in map(Path, sources):
+        if src.is_dir():
+            out += sorted(f for f in src.iterdir() if f.is_file() and f.suffix.lower() in kinds)
+        elif src.is_file():
+            out.append(src)
+    return out
+
+
+CARRIED = ("place", "names", "name_from", "name_source", "name_previous", "wikidata")   # suivent la position
+
+
+def carry(previous: dict | None, gps: dict | None) -> dict:
+    """Ce qu'une fiche refaite reprend de l'ancienne : le choix de position fait avant (OpenStreetMap, saisie,
+    cap), la ville et le nom tiré d'OpenStreetMap. Seule la mesure GPS est refaite. Rend les entrées à poser
+    dans la nouvelle fiche (`location` absente s'il n'y a aucune position)."""
+    previous = previous or {}
+    old = previous.get("location") or {}
+    location = {k: old[k] for k in ("osm", "manual", "pick", "heading") if k in old}
+    location["gps"] = gps if gps else old.get("gps")
+    resolve(location)
+    out = {k: previous[k] for k in CARRIED if k in previous}
+    if location.get("lat") is not None:
+        out["location"] = location
+    return out
 
 
 def resolve(location: dict) -> dict:

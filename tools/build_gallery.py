@@ -3,12 +3,15 @@
 
     .venv/bin/python tools/build_gallery.py [--out <dossier>]
 
-Lit les fiches (metadata.json) du disque de données : objets de photogrammétrie (workspace/<id>/export/) et
-modèles générés (workspace/*/<nom>/). Écrit <out>/index.html et <out>/img/<id>.png (défaut : previews/galerie/
-sur le disque de données, hors du dépôt git, qui est public).
+Lit les fiches (metadata.json) du disque de données : objets de photogrammétrie (workspace/<id>/export/),
+modèles générés (workspace/*/<nom>/) et modèles importés ou construits à la main (workspace/importes/<id>/export/).
+Écrit <out>/index.html et <out>/img/<id>.png (défaut : previews/galerie/ sur le disque de données, hors du dépôt
+git, qui est public).
 
-Écartés : les essais (dossiers qui commencent par « _ ») et tout modèle fait à partir de la médiathèque privée
-(~/videcode/phlov-footage), qui ne doit jamais être publiée.
+Écartés : les essais (dossiers qui commencent par « _ »), tout modèle fait à partir de la médiathèque privée
+(~/videcode/phlov-footage), qui ne doit jamais être publiée, et tout modèle dont la fiche porte
+`"gallery": false` (un essai raté gardé sur le disque, ou une variante qui n'a pas d'aperçu à elle), ainsi qu'une
+photogrammétrie dont moins de la moitié des photos se sont alignées (un morceau d'objet).
 """
 from __future__ import annotations
 
@@ -31,20 +34,29 @@ def _private(meta: dict) -> bool:
     return any(str(p).startswith(str(PRIVATE)) or "geomedia" in str(p) for p in meta.get("source_photos") or [])
 
 
+def _fragment(meta: dict) -> bool:
+    """Photogrammétrie dont moins de la moitié des photos se sont alignées : un morceau d'objet, pas un modèle
+    (statue dorée de Kep, 7 photos sur 18 : un seul côté, avec le scooter garé devant)."""
+    photos = meta.get("photos") or {}
+    return meta.get("method") == "photogrammétrie" and bool(photos.get("used")) \
+        and (photos.get("aligned") or 0) / photos["used"] < 0.5
+
+
 def collect(cfg: dict) -> list[dict]:
     ws, lib = cfg["paths"]["workspace"], cfg["paths"]["library"]
     published = {o["id"]: o for o in (json.loads((lib / "index.json").read_text(encoding="utf-8"))
                                       if (lib / "index.json").is_file() else {"objects": []})["objects"]}
     out = []
     paths = sorted(ws.glob("*/export/metadata.json")) + sorted(p for p in ws.glob("*/*/metadata.json")
-                                                                if p.parent.name != "export")
+                                                                if p.parent.name != "export") \
+        + sorted(ws.glob("importes/*/export/metadata.json"))
     for meta_path in paths:
         rel = meta_path.relative_to(ws).parts
         if any(p.startswith("_") for p in rel) or not (meta_path.parent / "export" / "preview.png").is_file() \
                 and not (meta_path.parent / "preview.png").is_file():
             continue
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
-        if _private(meta):
+        if _private(meta) or meta.get("gallery") is False or _fragment(meta):
             continue
         preview = meta_path.parent / "preview.png"
         if not preview.is_file():
@@ -54,16 +66,16 @@ def collect(cfg: dict) -> list[dict]:
         buggy = (meta.get("adapters") or {}).get("3d_buggy")
         out.append({
             "id": key, "name": meta.get("name") if meta.get("name") and meta.get("name") != meta.get("id")
-            else _pretty(rel[-3] if not generated else rel[-2]),
-            "generated": generated, "engine": meta.get("engine"),
+            else (buggy or {}).get("name") or _pretty(rel[-3] if not generated else rel[-2]),
+            "generated": generated, "imported": meta.get("method") == "importé", "engine": meta.get("engine"),
             "photos": (meta.get("photos") or {}).get("aligned") if not generated else len(meta.get("source_photos") or []),
             "photos_total": (meta.get("photos") or {}).get("imported"),
             "size": meta.get("size") if (meta.get("scale") or {}).get("known") else None,
             "height": height_above_ground(meta),
             "triangles": meta.get("triangles") or {}, "created": (meta.get("created") or "")[:10],
-            "published": meta.get("id") in published if not generated else False,
+            "published": (meta.get("id") or rel[-2]) in published,
             "recipe_parts": buggy.get("parts") if buggy else None, "preview": preview})
-    out.sort(key=lambda m: (m["generated"], m["created"]), reverse=False)
+    out.sort(key=lambda m: (m["generated"], m["imported"], m["created"]), reverse=False)
     return out
 
 
@@ -82,12 +94,14 @@ def card(m: dict) -> str:
     facts = []
     if m["generated"]:
         facts.append(f"{e(m['engine'] or 'IA')}, {m['photos']} photo{'s' if m['photos'] > 1 else ''}")
+    elif m["imported"]:
+        facts.append("formes simples, d'après une photo du lieu")
     else:
         facts.append(f"photogrammétrie, {m['photos']} photos alignées sur {m['photos_total']}")
     if m["size"]:
         s = m["size"]
         facts.append(f"{_fmt(s['x'])} × {_fmt(s['z'])} m au sol, {_fmt(m['height'] or s['y'])} m de haut")
-    elif not m["generated"]:
+    elif not m["generated"] and not m["imported"]:
         facts.append("échelle pas encore fixée")
     t = m["triangles"]
     if t.get("high"):
@@ -96,6 +110,7 @@ def card(m: dict) -> str:
     if m["recipe_parts"]:
         facts.append(f"recette 3D Buggy : {m['recipe_parts']} pièces")
     tag = ('<span class="tag gen">généré par IA, non mesuré</span>' if m["generated"]
+           else '<span class="tag gen">construit à la main, non mesuré</span>' if m["imported"]
            else '<span class="tag mes">mesuré</span>')
     if m["published"]:
         tag += '<span class="tag pub">dans la bibliothèque</span>'
@@ -107,6 +122,7 @@ def card(m: dict) -> str:
 PAGE = """<!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Modèles Chantrea</title>
+<meta name="claude:search" content="Galerie des modèles 3D faits par Chantrea 3D Factory : une capture par modèle, sur une planche de studio. Trois familles : mesurés par photogrammétrie, générés par IA à partir d'une ou deux photos, construits à la main. Chaque carte donne la taille, le nombre de triangles et la recette pour le jeu.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Kantumruy+Pro:wght@500;600&family=Inter:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -146,7 +162,7 @@ footer{max-width:1340px;margin:0 auto;padding:8px max(5vw,16px) 40px;color:var(-
 <div class="grid">__MEASURED__</div></section>
 <section><h2>Générés par IA, à partir d'une ou deux photos</h2><p class="sub">La face cachée est inventée par le modèle : forme plausible, pas mesurée, sans échelle.</p>
 <div class="grid">__GENERATED__</div></section>
-<footer>Mis à jour le __DATE__.</footer>
+__IMPORTED__<footer>Mis à jour le __DATE__.</footer>
 </body></html>
 """
 
@@ -161,18 +177,26 @@ def main() -> int:
     models = collect(cfg)
     for m in models:
         shutil.copyfile(m["preview"], out / "img" / f"{m['id']}.png")
-    measured = [m for m in models if not m["generated"]]
+    measured = [m for m in models if not m["generated"] and not m["imported"]]
     generated = [m for m in models if m["generated"]]
+    imported = [m for m in models if m["imported"]]
     import time
+    built = ("" if not imported else
+             '<section><h2>Construits à la main</h2><p class="sub">Quand ni le tour de photos ni l\'IA ne donnent '
+             'une forme juste : des formes simples assemblées d\'après une photo, à la taille estimée.</p>'
+             f'<div class="grid">{"".join(map(card, imported))}</div></section>\n')
     page = (PAGE.replace("__MEASURED__", "".join(map(card, measured)))
             .replace("__GENERATED__", "".join(map(card, generated)))
+            .replace("__IMPORTED__", built)
             .replace("__COUNT__", f"{len(measured)} mesuré{'s' if len(measured) > 1 else ''}, "
-                                  f"{len(generated)} généré{'s' if len(generated) > 1 else ''}.")
+                                  f"{len(generated)} généré{'s' if len(generated) > 1 else ''}"
+                                  + (f", {len(imported)} construit{'s' if len(imported) > 1 else ''} à la main"
+                                     if imported else "") + ".")
             .replace("__DATE__", time.strftime("%d/%m/%Y à %H h %M")))
     (out / "index.html").write_text(page, encoding="utf-8")
     print(f"{len(models)} modèles -> {out / 'index.html'}")
     for m in models:
-        print(" ", m["id"], "|", m["name"], "|", "généré" if m["generated"] else "mesuré")
+        print(" ", m["id"], "|", m["name"], "|", "généré" if m["generated"] else "construit" if m["imported"] else "mesuré")
     return 0
 
 

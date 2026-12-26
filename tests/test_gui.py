@@ -189,12 +189,19 @@ def test_model_import_publish_and_blender_requests(data, monkeypatch):
 def test_locate_and_send_requests(data):
     cfg = server.settings.load()
     _, _, target, argv = server.build_job(cfg, {"kind": "locate", "id": "obj1",
-                                                "options": {"osm": True, "pick": "node/6179966386", "heading": "route"}})
-    assert target == "obj1" and argv[-6:] == ["locate", "obj1", "--osm", "--pick", "node/6179966386", "--heading", "route"][-6:]
+                                                "options": {"osm": True, "pick": "node/1234567890", "heading": "route"}})
+    assert target == "obj1" and argv[-6:] == ["locate", "obj1", "--osm", "--pick", "node/1234567890", "--heading", "route"][-6:]
     _, _, _, argv = server.build_job(cfg, {"kind": "locate", "id": "obj1", "options": {"lat": "10.5", "lon": "104.25"}})
     assert argv[-2:] == ["--at", "10.5,104.25"]
     _, _, _, argv = server.build_job(cfg, {"kind": "send", "id": "obj1", "options": {"no_landmark": True}})
     assert argv[-3:] == ["send", "obj1", "--no-landmark"]
+    _, _, _, argv = server.build_job(cfg, {"kind": "send", "id": "obj1", "options": {"again": True}})
+    assert argv[-3:] == ["send", "obj1", "--again"]
+    model = cfg["paths"]["workspace"] / "generatif" / "statue" / "export"
+    model.mkdir(parents=True)
+    (model / "model_high.glb").write_bytes(b"glb")
+    _, _, _, argv = server.build_job(cfg, {"kind": "locate", "path": "workspace/generatif/statue", "options": {}})
+    assert argv[-2:] == ["locate", "workspace/generatif/statue"]      # bouton « Lire la position dans les photos sources »
     for bad in ({"kind": "locate", "id": "obj1", "options": {"pick": "node/1; rm"}},
                 {"kind": "locate", "id": "obj1", "options": {"lat": "95", "lon": "1"}},
                 {"kind": "locate", "id": "obj1", "options": {"lat": "10"}},

@@ -4,6 +4,182 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-26, 13 h 07 à 13 h 12 — Recalage et renvoi du Garuda et des dauphins de Kep
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune. Code : inchangé.** Demande : « oui, recale le Garuda et les dauphins et renvoie ».
+
+### Recalage
+
+| Modèle | Ce qu'OpenStreetMap a autour | Position retenue |
+|---|---|---|
+| Garuda | le centre d'un rond-point à 3,8 m de la moyenne GPS, et un monument sans nom à 1,4 m de ce centre | **centre du rond-point, ±2 m** (retenu d'office) |
+| Dauphins | le centre d'un rond-point à 18,9 m, et à 0,7 m de ce centre un monument nommé « Vishnu Statue » | **centre du rond-point, ±2 m** (choisi par moi, `locate dauphins-kep --pick way/…`) |
+
+Les dauphins étaient hors du rayon d'incertitude (14,8 m) : la règle automatique gardait la position GPS. Ce qui m'a fait choisir le rond-point :
+
+- les photos montrent les dauphins au centre d'un îlot de rond-point, bordure rayée comprise ;
+- OpenStreetMap ne connaît qu'un rond-point à moins de 200 m de la moyenne GPS (requête de contrôle) ;
+- le téléphone n'a noté que 4 positions pour 25 photos, à 6, 8 et deux fois 32 m de ce centre : la moyenne de positions aussi rares ne vaut pas mieux que 19 m.
+
+J'ai pris le centre du rond-point et non le point « Vishnu Statue » : le nom ne correspond pas à ce qui est photographié, et il n'est pas repris dans la fiche (le nom reste « Dauphins bleus de Kep »). L'étiquette d'OpenStreetMap est sans doute ancienne ou fausse ; à vérifier sur place si tu veux la corriger là-bas.
+
+Même constat pour le Garuda : 7 positions pour 53 photos. Requêtes à Overpass : quatre (deux recherches, la ville, le contrôle des ronds-points), plus un premier essai en panne de réseau, relancé.
+
+### Bibliothèque et envois
+
+- Republication essayée d'abord dans un dossier temporaire : noms gardés (« Garuda du rond-point de Kep », « Dauphins bleus de Kep »), fichiers de modèle identiques à l'octet près. Elle ajoute la position, la ville, **et la recette 3D Buggy**, qui manquait à ces deux fiches : elles avaient été publiées le 16 décembre quelques minutes avant que la recette soit faite.
+- Envoyés, commités et poussés sur le dépôt privé : **garuda_kep révision 6, dauphins_kep révision 4**, « à prendre » dans l'éditeur. Un second envoi du Garuda n'a rien réécrit.
+- Les cinq monuments de Kep ont maintenant une position dans l'éditeur : trois à ±2 m (Garuda, dauphins, statue dorée), deux à ±15 m (calmar, coquillage).
+
+118 tests réussis, 1 sauté. Batterie : 81 % à 13 h 07 (80 % à 10 h 16), 78 % à 13 h 11. Rien de commité ni de poussé sur le dépôt public.
+
+---
+
+## 2026-12-26, 10 h 08 à 10 h 16 — Recalage sur OpenStreetMap et renvoi de trois monuments de Kep
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.** Demande : « oui, recale sur OpenStreetMap et renvoie » (statue dorée, calmar, coquillage).
+
+### Recalage (`chantrea-3d locate <modèle> --osm`)
+
+| Modèle | Ce qu'OpenStreetMap a autour | Position retenue |
+|---|---|---|
+| Statue dorée | un `historic=monument` sans nom, à 6 m de la moyenne GPS (`node/…`) | **OpenStreetMap, ±2 m** |
+| Calmar géant | rien dans 40 m ; dans 60 m, deux cafés, une pharmacie, des toilettes, le marché | GPS des photos, ±15 m |
+| Coquillage « I ♥ Kep » | un `historic=monument` sans nom, à 16,2 m : hors du rayon d'incertitude (15 m) | GPS de la photo, ±15 m |
+
+Un monument sans nom n'est pas une preuve : je l'ai vérifié sur les photos avant d'envoyer, avec la direction du soleil (azimut 195° à 12 h 34, 208° à 13 h 10 le 15 décembre, calculé).
+
+- **Statue : c'est bien elle.** Le point OpenStreetMap est entre les deux prises de vue (13 m devant la vue de face, 3 m devant la vue de dos, prise au pied du socle). La vue de face est éclairée de l'arrière gauche, la vue de dos est à contre-jour : c'est ce que donnent ces deux directions à cette heure.
+- **Coquillage : ce n'est probablement pas lui.** Les ombres viennent vers l'appareil, qui regarde donc vers le sud, la mer derrière le monument ; d'après sa taille dans l'image il est à 7 ou 9 m devant. Le point OpenStreetMap est à 16 m *derrière* le photographe : il faudrait 24 m d'erreur de GPS. La règle automatique l'avait déjà écarté ; il reste dans la fiche parmi les candidats (`--pick` pour le choisir si tu sais que c'est lui).
+- **Calmar** : il n'est pas dans OpenStreetMap. Ses deux photos sont prises de part et d'autre, à 12 m l'une de l'autre : leur moyenne tombe près de lui.
+
+Requêtes envoyées à Overpass : six (trois recherches d'objet, la ville, et deux recherches élargies à 60 m que j'ai faites pour le calmar et le coquillage). Seule une position approchée part dans une requête. Réponses gardées dans `cache/osm/` sur KODAK. Ville trouvée pour les trois : Kep.
+
+### Défaut trouvé en chemin : la republication perdait le nom
+
+Essayée d'abord dans un dossier temporaire, la republication aurait remplacé « Calmar géant de Kep » et « Statue dorée de Kep » par `calmar-kep` et `statue-doree-kep-v2` : la fiche d'un modèle généré est refaite à chaque publication, sans le nom donné la première fois. Le bouton « Republier » de l'interface avait le même effet.
+
+Corrigé dans `exporters/library.py` (`publish`) : une republication garde le nom et la catégorie de la bibliothèque quand on n'en donne pas d'autres et que la fiche n'en porte pas. Test ajouté dans `tests/test_model_import.py`. **118 tests réussis, 1 sauté.**
+
+### Bibliothèque et envois
+
+- Republiés avec leur position et leur ville (`publish --replace`) : `calmar-kep`, `coquillage-kep`, `statue-doree-kep-v2`. Fichiers identiques, noms gardés. Fiches d'avant copiées dans le dossier temporaire de la session.
+- Envoyés à l'éditeur de circuits, commités et poussés sur le dépôt privé : **calmar_kep révision 2, statue_doree_kep révision 3** (modèle avec socle, comme la révision 2), **coquillage_kep révision 2**. Les trois sont « à prendre » dans l'éditeur.
+- Un second envoi du calmar n'a rien réécrit : la correction du matin tient sur les vraies données.
+
+### Effets de bord et restes
+
+- La bibliothèque a toujours la statue sans socle, l'éditeur la statue avec socle : question ouverte. Les deux fiches portent la même position.
+- Le cap des trois est resté « vers la route ». D'après les photos, la statue regarde vers le sud-sud-est (environ 155°) et l'enseigne du coquillage vers le nord : non inscrit, faute de savoir comment l'éditeur oriente la face avant d'un modèle généré.
+- Garuda et dauphins de Kep : position GPS à ±28 m et ±15 m, non recalés (pas demandé). Le Garuda est au centre d'un rond-point, qu'OpenStreetMap connaît sûrement.
+- Batterie : 84 % à 10 h 08, 81 % à 10 h 15. Rien de commité ni de poussé sur le dépôt public.
+
+---
+
+## 2026-12-26 — Reprise : envois sans doublon, position des modèles générés, coût en batterie mesuré (étape 12)
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : une image de la galerie devenue inutile** (`previews/galerie/img/statue-doree-kep.png`, sur KODAK) **et mes fichiers d'essai.** Demande : « continue ».
+
+À la reprise, la session du 16 décembre n'avait laissé ni entrée de journal ni feuille de route à jour : elle est reconstituée plus bas, d'après les traces. En relisant ces traces, deux défauts sont apparus ; ils passent avant la suite de la feuille de route.
+
+### 1. Un envoi identique ne crée plus de révision
+
+Constat : entre le 16 et le 17 décembre, le Garuda est monté à la révision 5, les dauphins à la 3 et le rond-point à la 4, sans que rien n'ait changé dans les paquets (comparés un à un dans le dépôt de la boîte : seule la date d'ajout du monument différait). Chaque clic sur « Envoyer » remettait à « nouveau » un paquet que l'éditeur avait déjà pris, et l'éditeur le présentait de nouveau comme arrivé. La Factory affichait alors « pas encore pris », ce qui poussait à renvoyer.
+
+- `chantrea-3d send` compare le paquet à celui de la boîte (recette, position, images). Si rien n'a changé, rien n'est écrit : la révision et la réponse de l'éditeur restent. La commande dit où en est le paquet : pris, refusé, ou en attente dans l'éditeur (onglet Objets, encadré « Arrivés de la Factory », bouton « Prendre »).
+- Un monument garde sa date d'ajout d'un envoi à l'autre.
+- `send --again` force une nouvelle révision du même contenu, pour le cas où l'éditeur aurait perdu le paquet.
+- Interface, carte « Position et éditeur de circuits » : le bandeau dit maintenant l'un de ces quatre états : prise par l'éditeur ; en attente dans l'éditeur, avec le chemin jusqu'au bouton « Prendre » ; modèle changé depuis l'envoi, à renvoyer ; paquet venu d'un autre modèle de la même sorte. Le bouton devient « Renvoyer quand même (nouvelle révision) », sans couleur, quand il n'y a rien à renvoyer. À l'accueil : « révision N à prendre dans l'éditeur de circuits » ou « modifié depuis l'envoi : à renvoyer ».
+
+### 2. Un modèle généré a une position
+
+Constat : la statue dorée, le calmar et le coquillage sont partis vers l'éditeur « sans position », alors que leurs photos sources portent toutes un GPS. La commande ne lisait le GPS que pour un lot de photogrammétrie. Ta tentative du 16 décembre à 15 h 37 (« Recaler sur OpenStreetMap » sur la statue) avait échoué pour une autre raison : le service Overpass répondait par une erreur 502.
+
+- `chantrea-3d locate <modèle généré>` lit la position dans les photos dont le modèle est tiré. Une génération neuve le fait d'office.
+- `chantrea-3d locate <modèle> --photos <fichiers ou dossier>` : pour un modèle importé ou construit à la main, d'après des photos du lieu.
+- Marge honnête : avec moins de trois positions distinctes, ce n'est pas un tour de l'objet. La position est celle du photographe, à la distance de prise de vue ; l'incertitude annoncée est de 15 m au moins, et la source le dit (« position du photographe, à quelques mètres de l'objet »).
+- Une fiche refaite garde son choix : un modèle régénéré ou réimporté conserve la position choisie (OpenStreetMap, saisie, cap), la ville et le nom. Avant, ils étaient perdus.
+- La fiche publiée d'un modèle généré emporte sa position et sa ville dans la bibliothèque (elles restaient dans le dossier de travail).
+- Interface : bouton « Lire la position dans les photos sources » sur un modèle généré qui n'en a pas.
+
+Fait sur les vrais modèles (lecture locale, aucune requête réseau ; fiches d'avant gardées dans le dossier temporaire de session) :
+
+| Modèle | Photos sources avec GPS | Position retenue |
+|---|---|---|
+| Calmar géant de Kep | 2 sur 2 | ±15 m, à 240 m du Garuda |
+| Statue dorée de Kep (version envoyée, avec socle) | 2 sur 2 | ±15 m, à 290 m du Garuda |
+| Statue dorée de Kep (version de la bibliothèque, sans socle) | 2 sur 2 | la même |
+| Coquillage « I ♥ Kep » | 1 sur 1 (donnée par `--photos`) | ±15 m, à 1,2 km du Garuda |
+
+**Rien n'a été renvoyé à l'éditeur ni republié** : les trois paquets sont marqués « modèle changé depuis l'envoi, à renvoyer » dans l'interface. Un recalage sur OpenStreetMap, à ta demande, ramènerait ±15 m à ±2 m.
+
+### 3. Étape 12 : le coût réel d'un calcul en batterie
+
+Constat : depuis le 5 décembre, seule l'interface notait la batterie d'un calcul, en pour-cent entiers. Les reconstructions du 16 décembre, lancées par la commande, n'ont donc laissé aucune mesure : après cinq reconstructions, l'interface annonçait toujours « pas encore mesuré ».
+
+- La mesure se fait dans le calcul lui-même (`processing/power_cost.py`) : énergie de la batterie au début et à la fin, lue en wattheures (`energy_now`), donc juste même pour un calcul court. Elle va dans le rapport de l'objet (`report.json`, entrée `power`) pour la reconstruction et la finition, et dans le rapport de génération pour TRELLIS.2 et TripoSR. La commande l'affiche en fin de calcul.
+- Avant une reconstruction, l'interface annonce la durée et le coût d'après les reconstructions **complètes** déjà faites, lues dans les rapports. Sont écartés : les essais, les reprises (le scooter, repris à la texture) et les lots dont moins des trois quarts des photos se sont alignées (la statue, 7 sur 18).
+- Durées mesurées, reprises des rapports existants : dauphins 25 photos en 7,1 min, Garuda 53 photos en 27,7 min, rond-point 22 photos en 14,8 min. L'annonce passe de « 0,7 à 0,9 min par photo » à « 0,29 à 0,67 min par photo (d'après 3 reconstructions) ».
+- Le coût en batterie, lui, reste « pas encore mesuré » jusqu'à la prochaine reconstruction : aucune mesure propre n'existe pour le passé. Indications du 16 décembre, à ne pas prendre pour des mesures (elles englobent d'autres travaux) : 40 % → 29 % en 12 minutes autour de la reconstruction des dauphins ; 73 % → 29 % en 50 minutes pour deux générations TRELLIS.2 (27 minutes de calcul) et leurs suites.
+
+### 4. Étape 14 (Cambodia Rally) : bloquée par le jeu
+
+Vérifié, en lecture seule, dans le dépôt de Cambodia Rally : aucune de ses branches ne contient le lecteur de recettes de 3D Buggy (`src/art/object_recipe.gd`, `tools/recipe_check.gd`), et `main` n'a pas les circuits personnalisés. Un adaptateur écrit maintenant ne pourrait être essayé sur rien. Il faut d'abord que le jeu reçoive les recettes (portage depuis 3D Buggy, dans une session du jeu). Rien n'a été écrit dans ce dépôt.
+
+### Galerie
+
+- `tools/build_gallery.py` prend aussi les modèles construits à la main (troisième famille), nomme un modèle généré d'après sa recette, et écarte : une fiche marquée `"gallery": false`, et une photogrammétrie dont moins de la moitié des photos se sont alignées.
+- Écartés ainsi : le premier essai de la statue (deux objets fusionnés), l'essai TRELLIS.2 du coquillage (masse floue), la variante de la statue avec socle (son aperçu est celui de la version sans socle), et le fragment de statue en photogrammétrie. Les fichiers restent sur le disque.
+- Galerie refaite et mise à jour : 11 modèles (4 mesurés, 6 générés, 1 construit à la main), dont les cinq monuments de Kep.
+
+### Fichiers
+
+- nouveaux : `processing/power_cost.py`, `tests/test_power_cost.py` ;
+- modifiés : `exporters/circuit_editor.py`, `exporters/library.py`, `processing/geolocation.py`, `processing/chain.py`, `processing/model_import.py`, `tools/chantrea_3d.py`, `tools/generate_from_photos.py`, `tools/build_gallery.py`, `gui/server.py`, `gui/index.html`, `README.md`, et les tests `test_circuit_editor.py`, `test_geolocation.py`, `test_cli.py`, `test_gui.py`, `test_model_import.py`.
+
+**118 tests réussis, 1 sauté** (109 avant). Contrôle dans l'interface sur une copie du serveur (port 8799, arrêtée ensuite), sur les vrais modèles : les quatre états du bandeau s'affichent, aucune erreur de page.
+
+### Effets de bord
+
+- Sur KODAK : la position ajoutée à quatre fiches de modèles (tableau plus haut) ; `"gallery": false` et sa raison dans trois fiches de modèles générés ; la galerie refaite (`previews/galerie/`).
+- Réseau : les captures de contrôle ont chargé, comme à chaque ouverture, la police de la galerie (Google Fonts) et la bibliothèque 3D de l'interface (jsDelivr). Aucune requête à OpenStreetMap, rien d'envoyé à l'éditeur ni à GitHub.
+- Ton interface n'était pas lancée : elle prendra le nouveau code à sa prochaine ouverture.
+- Batterie : 94 % à 9 h 43, 84 % à 10 h 05 (aucun calcul lourd : tests, captures et la machine au repos).
+- Confidentialité : l'identifiant OpenStreetMap du rond-point de Kampot, encore écrit dans trois fichiers du dépôt (ce journal, la consigne de l'éditeur, un test), est remplacé dans la copie de travail. Il reste dans l'historique public depuis le 5 décembre : le retirer de l'historique serait une décision à part.
+- Page de suivi et feuille de route mises à jour ; rien n'est commité ni poussé.
+
+Points vus au passage, laissés en l'état :
+
+- La bibliothèque contient la statue **sans** socle (`statue-doree-kep-v2`), l'éditeur a reçu la version **avec** socle, et l'image d'aperçu envoyée à l'éditeur montre la statue sans socle. La version avec socle n'a ni aperçu ni version jeu à elle.
+- `publish` ne garde toujours pas la hauteur donnée à `recipe --height` pour un modèle généré.
+
+---
+
+## 2026-12-16 et 17 — Boucle du marché au crabe de Kep : cinq monuments (écrit le 26 décembre, d'après les traces)
+
+**Entrée reconstituée** : la session du 16 décembre s'est arrêtée sans écrire ce journal. Sources : les rapports et fiches des objets sur KODAK, l'historique de l'interface, le dépôt de la boîte de dépôt, et les lignes de la page de suivi écrites ce jour-là. Aucun code n'a changé ce jour-là. Installations et `sudo` : aucune trace.
+
+Le 16 au matin : 629 photos de la boucle du 15 décembre extraites sur KODAK (`raw/`), avec leur tracé GPS de 4,5 km et 48 groupes de photos (`workspace/kep-carbmarket/`). Cinq monuments à modéliser ; les autres groupes sont des tours sur place, gardés comme référence pour la route.
+
+| Monument | Voie | Modèle | Recette 3D Buggy | Envoi à l'éditeur |
+|---|---|---|---|---|
+| Garuda du rond-point | photogrammétrie : 50 photos alignées sur 53, 28 min | 48 690 triangles ; plus grande dimension fixée à 10 m (estimation du rond-point), soit 4,36 m de haut ; 56° peu photographiés | 148 pièces, F 1,00 à 3 % | révisions 1 puis 2 (nom corrigé) ; prise |
+| Dauphins bleus | photogrammétrie : 20 photos sur 25, 7 min | 142 467 triangles ; 5 m de haut (hauteur donnée) ; un morceau de gazon détaché retiré par une boîte de découpe (5 890 faces) ; 107° peu photographiés | 171 pièces, F 0,998 à 3 % | révision 1 ; prise |
+| Statue dorée | photogrammétrie écartée (7 photos sur 18, surface dorée et brillante, un seul côté) ; TRELLIS.2 sur deux photos, face recadrée au-dessus du socle et dos | premier essai raté (le socle gardé sur une seule photo : deux objets fusionnés) ; second essai, 648 s, 143 754 triangles | sans socle : 185 pièces à 4 m ; avec un socle cubique de 2,5 m (estimation) : 128 pièces, 6,4 m | révision 1 (sans socle), révision 2 (avec socle), sans position ; prise |
+| Calmar géant (pris d'abord pour un crabe) | TRELLIS.2, deux vues opposées, 1 006 s | 142 318 triangles, qualité moyenne | 167 pièces, 8,1 m de long | révision 1, sans position ; prise |
+| Coquillage « I ♥ Kep » | TRELLIS.2 raté (lames fines séparées par du vide : masse bleue floue, 609 s) ; construit en formes simples par un script (13 lames en éventail, enseigne, cœur, socle), 4 m de haut d'après ta mesure | 3 360 triangles | 138 pièces, F 1,00 à 3 % | révision 1, sans position ; **pas encore prise** |
+
+- Toutes les recettes ont été construites par la copie du jeu à jour (`d7ba839`), pièces toutes gardées.
+- Publiés dans la bibliothèque : Garuda, dauphins, statue (version sans socle), calmar, coquillage.
+- Première découpe sur un vrai modèle (étape 11) : le gazon des dauphins.
+- L'entrée de menu « Éditeur de circuits » a été remise à jour à ta demande (copie installée du 11 décembre).
+
+Ensuite, depuis l'interface (16 décembre à 14 h 46 et 15 h 36, 17 décembre à 9 h 36) : renvois des dauphins, du Garuda et du rond-point, identiques aux précédents, d'où les révisions 3 à 5 ; « Recaler sur OpenStreetMap » sur la statue, en échec (Overpass en erreur 502) ; analyse des photos des dauphins relancée. État laissé dans la boîte : Garuda révision 5, dauphins révision 3, rond-point révision 4 et coquillage révision 1 « à prendre » ; statue et calmar pris.
+
+Batterie le 16 : 95 % à 10 h 21, 40 % à 12 h 06, 29 % à 12 h 18 ; après recharge, 73 % à 14 h 46, 29 % à 15 h 36.
+
+---
+
 ## 2026-12-11 — Découpe dans la vue 3D (étape 11 de la feuille de route)
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : seulement mes données d'essai** (`build/essai-decoupe-data`, créé puis retiré). Demande : « continue de suivre la roadmap ». KODAK n'était pas monté : tout est essayé sur un objet fabriqué, sans toucher aux vrais modèles.
@@ -215,7 +391,7 @@ Demande : « vois ce que tu pourrais faire avec les vidéos, il y en a plein sur
 
 **Pas encore essayé** : un vrai tour filmé à la GoPro (ou au téléphone) jusqu'au modèle.
 
-**Retour de l'éditeur de circuits** (buggyboy-05) : côté éditeur des étapes 31 et 32 écrit (PR #24 du site, non fusionnée). Il a vérifié les cinq cas partagés et le vrai rond-point (même requête, `node/6179966386`, 9,5 m), sans rien écrire chez nous. L'éditeur ne fait pas de commit. La Factory garde donc ses réponses dans git : à chaque envoi, avant d'écrire, un commit à part « Réponse de l'éditeur : <sorte> (taken|refused) » (`keep_editor_answers`). Test ajouté, toujours 93 réussis.
+**Retour de l'éditeur de circuits** (buggyboy-05) : côté éditeur des étapes 31 et 32 écrit (PR #24 du site, non fusionnée). Il a vérifié les cinq cas partagés et le vrai rond-point (même requête, `node/…`, 9,5 m), sans rien écrire chez nous. L'éditeur ne fait pas de commit. La Factory garde donc ses réponses dans git : à chaque envoi, avant d'écrire, un commit à part « Réponse de l'éditeur : <sorte> (taken|refused) » (`keep_editor_answers`). Test ajouté, toujours 93 réussis.
 
 ---
 
@@ -348,7 +524,7 @@ Demandes de l'utilisateur :
 | `docs/PROJET_CONTRIBUTIONS.md` (nouveau) | Projet à discuter : parcours d'une demande, trois voies d'envoi (lien ou .zip ; par l'éditeur ; formulaire du site avec stockage), droits, crédit, vie privée, capacité, décisions à prendre. |
 
 **Résultats :**
-- Rond-point : nom « Seals with globe & heart » (nom anglais d'OSM, `node/6179966386`), à Kampot, province de Kampot, Cambodge.
+- Rond-point : nom « Seals with globe & heart » (nom anglais d'OSM, `node/…`), à Kampot, province de Kampot, Cambodge.
 - Scooter : ville seule, d'après le GPS (pas de recalage OSM : c'est un véhicule) ; republié pour que la ville entre au catalogue.
 - Interface redémarrée.
 
@@ -376,7 +552,7 @@ Décision de l'utilisateur : « les 2 méthodes par la factory, pour les futurs 
 | `docs/PROMPT_EDITEUR_CIRCUITS.md` (nouveau) | Consigne pour la session de l'éditeur de circuits : lire la boîte de dépôt (proposition : par le relais `tuiles-osm.py`), prendre ou refuser un paquet, et recaler les monuments sur OpenStreetMap avec les mêmes règles que la Factory. |
 
 **Essais réels :**
-- **Rond-point** : OpenStreetMap a le monument « Seals with globe & heart » (`node/6179966386`), à 9,5 m de la position GPS (incertitude 16 m), retenu d'office. Précision : de ±16 m à environ ±2 m. Le choix survit à un nouvel export.
+- **Rond-point** : OpenStreetMap a le monument « Seals with globe & heart » (`node/…`), à 9,5 m de la position GPS (incertitude 16 m), retenu d'office. Précision : de ±16 m à environ ±2 m. Le choix survit à un nouvel export.
 - **Scooter** : envoi vers une boîte d'essai, deux fois. Le paquet, les deux images et la révision 2 sont bons ; boîte d'essai effacée ensuite. Rien n'a été déposé dans la vraie boîte.
 - Interface redémarrée (aucun calcul en cours) ; carte vérifiée par capture.
 - Tests : **78 réussis, 1 sauté** (5 nouveaux ; OpenStreetMap simulé, sans réseau).

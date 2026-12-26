@@ -72,3 +72,49 @@ def test_place_from_administrative_areas(monkeypatch):
     assert (p["country"], p["province"], p["city"], p["commune"]) == ("Cambodge", "Kampot", "Kampot", "Sangkat 1")
     assert p["names"]["6"]["name"] == "កំពត"                         # le nom khmer est gardé
     assert osm_snap.display_name({"name": "ក", "name:en": "Seals"}) == "Seals"
+
+
+def _photo_with_gps(path, lat, lon):
+    """Petite image portant une position GPS inventée, écrite par exiftool."""
+    import subprocess
+    from PIL import Image
+    Image.new("RGB", (32, 24), (90, 120, 150)).save(path, quality=80)
+    if lat is not None:
+        subprocess.run(["exiftool", "-q", "-overwrite_original", f"-GPSLatitude={lat}", "-GPSLatitudeRef=N",
+                        f"-GPSLongitude={lon}", "-GPSLongitudeRef=E", str(path)], check=True)
+    return path
+
+
+def test_position_from_any_set_of_photos(tmp_path):
+    """Un modèle généré ou importé se place d'après des photos qui ne sont pas un lot importé."""
+    import shutil
+    import pytest
+    if not shutil.which("exiftool"):
+        pytest.skip("exiftool absent")
+    a = _photo_with_gps(tmp_path / "face.jpg", 10.5, 104.25)
+    b = _photo_with_gps(tmp_path / "dos.jpg", 10.5001, 104.25)
+    _photo_with_gps(tmp_path / "sans.jpg", None, None)
+    (tmp_path / "notes.txt").write_text("pas une photo")
+    files = geolocation.photo_files([tmp_path])
+    assert [f.name for f in files] == ["dos.jpg", "face.jpg", "sans.jpg"]
+    gps = geolocation.from_photos([a, b, tmp_path / "absente.jpg"])
+    assert gps["photos"] == 2 and gps["photos_with_gps"] == 2 and gps["first_photo"] == "face.jpg"
+    assert gps["lat"] == 10.50005 and gps["lon"] == 104.25
+    # Deux positions ne font pas un tour de l'objet : c'est la position du photographe, avec une marge honnête.
+    assert gps["uncertainty_m"] == geolocation.FEW_FIXES_UNCERTAINTY_M and "photographe" in gps["source"]
+    assert geolocation.from_photos([tmp_path / "sans.jpg"]) is None and geolocation.from_photos([]) is None
+
+
+def test_a_remade_sheet_keeps_the_chosen_position_and_the_name():
+    gps = geolocation.estimate([{"lat": 10.0, "lon": 104.0, "ele": None}], 1)
+    osm = {"candidates": [{"element": "node/1", "what": "monument", "name": "Phoques", "lat": 10.00005,
+                           "lon": 104.0, "distance_m": 5.5}], "chosen": "node/1", "attribution": "© OSM"}
+    previous = {"name": "Phoques", "name_from": "node/1", "place": {"city": "Ville"},
+                "location": geolocation.resolve({"gps": gps, "osm": osm, "heading": 90.0})}
+    kept = geolocation.carry(previous, None)             # fiche refaite, sans nouvelle mesure GPS
+    assert kept["location"]["source_kind"] == "osm" and kept["location"]["heading"] == 90.0
+    assert kept["location"]["gps"]["lat"] == 10.0 and kept["place"] == {"city": "Ville"} and kept["name_from"] == "node/1"
+    moved = geolocation.estimate([{"lat": 10.2, "lon": 104.0, "ele": None}], 1)
+    assert geolocation.carry(previous, moved)["location"]["gps"]["lat"] == 10.2      # la mesure GPS, elle, est refaite
+    assert geolocation.carry(None, gps)["location"]["source_kind"] == "gps"
+    assert geolocation.carry(None, None) == {} and geolocation.carry({"name": "x"}, None) == {}

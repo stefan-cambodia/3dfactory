@@ -174,3 +174,71 @@ def test_export_takes_identity_from_published_sheet(tmp_path):
     (work / "export" / "metadata.json").write_text(json.dumps({"name": "Fiche de l'export"}))
     assert chantrea_3d._previous_meta(cfg, "obj", work)["name"] == "Fiche de l'export"
     assert chantrea_3d._previous_meta(cfg, "autre", tmp_path / "rien") == {}
+
+
+def _generated(data_root, tmp_path, *, gps=True):
+    """Modèle généré minimal, avec sa recette et une photo source (position inventée)."""
+    from test_geolocation import _photo_with_gps
+    photo = _photo_with_gps(tmp_path / "face.jpg", 10.5 if gps else None, 104.25)
+    folder = data_root / "workspace" / "generatif" / "statue"
+    (folder / "export" / "buggy").mkdir(parents=True)
+    (folder / "export" / "model_high.glb").write_bytes(b"glb")
+    (folder / "export" / "preview.png").write_bytes(b"png")
+    (folder / "export" / "buggy" / "recipe.png").write_bytes(b"pic")
+    (folder / "export" / "buggy" / "recipe.json").write_text(json.dumps({"v": 1, "kinds": {"statue": {"name": "Statue", "parts": []}}}))
+    (folder / "metadata.json").write_text(json.dumps({
+        "method": "génératif", "measured": False, "source_photos": [str(photo)],
+        "adapters": {"3d_buggy": {"kind": "statue", "name": "Statue", "parts": 0,
+                                  "files": {"recipe": "buggy/recipe.json", "picture": "buggy/recipe.png"}}}}))
+    return folder
+
+
+def test_generated_model_is_located_by_its_source_photos_then_sent_once(data_root, tmp_path, monkeypatch, capsys):
+    import shutil
+    if not shutil.which("exiftool"):
+        pytest.skip("exiftool absent")
+    folder = _generated(data_root, tmp_path)
+    box = tmp_path / "depot"
+    real = chantrea_3d.settings.load
+
+    def load():
+        cfg = real()
+        cfg["circuit_editor"] = {"inbox": str(box)}
+        return cfg
+
+    monkeypatch.setattr(chantrea_3d.settings, "load", load)
+    ref = "workspace/generatif/statue"
+    assert chantrea_3d.main(["send", ref]) == 0
+    assert "sans position" in capsys.readouterr().out
+    assert chantrea_3d.main(["locate", ref]) == 0
+    out = capsys.readouterr().out
+    assert "GPS des photos sources : 1 sur 1" in out and "position retenue : 10.5, 104.25" in out
+    loc = json.loads((folder / "metadata.json").read_text())["location"]
+    assert loc["source_kind"] == "gps" and loc["gps"]["first_photo"] == "face.jpg"
+    assert chantrea_3d.main(["send", ref]) == 0                       # la position est neuve : révision 2
+    assert "révision 2" in capsys.readouterr().out
+    assert json.loads((box / "statue.json").read_text())["landmark"]["lat"] == 10.5
+    assert chantrea_3d.main(["send", ref]) == 0                       # rien n'a changé : rien n'est renvoyé
+    out = capsys.readouterr().out
+    assert "déjà envoyé, rien n'a changé" in out and "Prendre" in out
+    assert json.loads((box / "statue.json").read_text())["revision"] == 2
+    assert chantrea_3d.main(["send", ref, "--again"]) == 0
+    assert json.loads((box / "statue.json").read_text())["revision"] == 3
+
+
+def test_locate_reads_given_photos_or_says_there_is_no_gps(data_root, tmp_path, capsys):
+    import shutil
+    if not shutil.which("exiftool"):
+        pytest.skip("exiftool absent")
+    from test_geolocation import _photo_with_gps
+    folder = _generated(data_root, tmp_path, gps=False)
+    ref = "workspace/generatif/statue"
+    assert chantrea_3d.main(["locate", ref]) == 2                     # photo source sans GPS, rien de donné
+    assert "aucune position" in capsys.readouterr().out
+    place = tmp_path / "lieu"
+    place.mkdir()
+    _photo_with_gps(place / "vue.jpg", 10.75, 104.5)
+    assert chantrea_3d.main(["locate", ref, "--photos", str(place)]) == 0
+    assert json.loads((folder / "metadata.json").read_text())["location"]["lat"] == 10.75
+    assert chantrea_3d.main(["locate", ref, "--photos", str(tmp_path / "face.jpg")]) == 2
+    assert "aucune position GPS" in capsys.readouterr().out
