@@ -4,6 +4,16 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-26, 13 h 20 — Travail du jour commité et poussé sur GitHub
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.** Demande : « oui, commite et pousse ».
+
+- Contrôle avant l'envoi, sur les 1 079 lignes ajoutées et sur tout l'arbre suivi : les seules coordonnées et les seuls identifiants OpenStreetMap sont ceux, inventés, des cas de test ; ni nom, ni courriel, ni chemin personnel ; aucun modèle, photo ou poids suivi par git.
+- Commit `be210bb` sur `main`, poussé sur le dépôt public `stefan-cambodia/3dfactory` : 22 fichiers (20 modifiés, 2 nouveaux : `processing/power_cost.py`, `tests/test_power_cost.py`).
+- Reste dans l'historique public depuis le 5 décembre : l'identifiant OpenStreetMap du rond-point de Kampot. Il n'est plus dans les fichiers ; le retirer de l'historique demanderait de le réécrire, ce que je ne fais pas sans demande.
+
+---
+
 ## 2026-12-26, 13 h 07 à 13 h 12 — Recalage et renvoi du Garuda et des dauphins de Kep
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : aucune. Code : inchangé.** Demande : « oui, recale le Garuda et les dauphins et renvoie ».

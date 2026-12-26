@@ -43,6 +43,6 @@ Mise à jour le 26 décembre 2026. Ce qui est fait est dans `docs/JOURNAL.md` ; 
 ## En attente de toi
 
 - Les quatre points du tableau « Maintenant ».
-- GitHub : le travail du 26 décembre n'est **ni commité ni poussé** (dernier envoi : `86889b3`, 11 décembre). Je ne commite et ne pousse que sur ta demande. L'identifiant OpenStreetMap du rond-point, encore écrit dans trois fichiers, est retiré de la copie de travail ; il reste dans l'historique public depuis le 5 décembre.
+- GitHub : tout est poussé, travail du 26 décembre compris (`be210bb`) ; je ne commite et ne pousse que sur ta demande. L'identifiant OpenStreetMap du rond-point de Kampot n'est plus dans les fichiers, mais il reste dans l'historique public depuis le 5 décembre : dis-moi si tu veux que je réécrive l'historique pour l'en retirer.
 - Porter les recettes dans Cambodia Rally (étape 14), si tu veux ses monuments aussi dans ce jeu.
 - Les décisions du projet de contributions (15), quand tu veux.
