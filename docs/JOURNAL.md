@@ -4,7 +4,7 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
-## 2026-12-28, 12 h 04 à 12 h 45 — Statue avec socle, recalage sans réseau, three.js en local (étapes 12 quater et 13 ter)
+## 2026-12-28, 12 h 04 à 12 h 30 — Statue avec socle, recalage sans réseau, three.js en local (étapes 12 quater et 13 ter)
 
 **Installations : une copie de three.js dans le projet (1,4 Mio, voir plus bas). `sudo` : non utilisé. Suppressions : mes dossiers d'essai et un fichier de cache que j'avais créé le matin.** Demande : « avec socle, ok pour les 3 propositions » (commit et push, copie locale de three.js, recalage sur l'extrait local).
 
