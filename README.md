@@ -21,11 +21,14 @@ Au 2026-12-04 : la commande `chantrea-3d` enchaîne import, analyse des photos, 
 ./chantrea-3d run ~/photos/objet001 --height 0.35     # tout d'un coup, jusqu'à l'export
 ./chantrea-3d model ~/blender/fontaine.blend          # un modèle déjà fait (.blend .glb .gltf .obj .fbx .ply .stl .usd)
 ./chantrea-3d publish workspace/importes/fontaine     # publier un modèle importé ou généré, par son dossier
+./chantrea-3d scale workspace/generatif/statue --height 4   # taille réelle d'un modèle généré (donnée, pas mesurée)
+./chantrea-3d variant workspace/generatif/statue ~/blender/statue-socle.blend --note "socle ajouté"   # retouche gardée comme variante
 ./chantrea-3d recipe scooter                          # recette de pièces simples pour 3D Buggy
-./chantrea-3d locate rdpoint --osm                   # position : GPS des photos, recalée sur OpenStreetMap
+./chantrea-3d locate rdpoint --osm                   # position : GPS des photos, recalée sur OpenStreetMap (extrait local, sinon Overpass)
 ./chantrea-3d locate workspace/generatif/statue      # modèle généré : GPS des photos dont il est tiré
 ./chantrea-3d locate workspace/importes/fontaine --photos ~/photos/lieu   # modèle importé : GPS de photos du lieu
 ./chantrea-3d send scooter                            # recette et position vers l'éditeur de circuits (boîte de dépôt)
+./chantrea-3d scout                                   # monuments et ronds-points qu'OpenStreetMap connaît le long des trajets (sans réseau)
 ./chantrea-3d frame GX010043.MP4 --at 246.7           # une image 4K d'une vidéo, redressée si GoPro
 ./chantrea-3d situate rdpoint photo_scooter.heic      # situer une photo dans la reconstruction (mesure sans perspective)
 ./chantrea-3d status                                  # où en est chaque objet
@@ -45,7 +48,9 @@ Elle fait toute la chaîne sans terminal :
 - **entrées** : des photos, une vidéo ou une archive .zip (« Nouvel objet… ») ; une ou deux photos pour l'IA (« Générer… ») ; un fichier 3D déjà fait, Blender ou autre (« Ouvrir un fichier 3D… ») ;
 - **sorties** : « Ouvrir dans Blender » sur chaque modèle fini, y compris dans la bibliothèque ; « Publier dans la bibliothèque » pour tout modèle que Godot charge ; « Recette pour 3D Buggy ». Pour Cambodia Rally, l'adaptateur reste à écrire ;
 - **aller-retour avec Blender** : ouvrir le fichier d'origine d'un modèle importé, le retoucher, l'enregistrer, puis « Réimporter le fichier d'origine » ;
-- **position sur la Terre** : tirée du GPS des photos d'origine (une seule position par objet, à 5 à 16 m près avec un téléphone), recalée à la demande sur OpenStreetMap (centre d'un rond-point, monument, statue, œuvre, fontaine), ou saisie ; elle suit le modèle dans la bibliothèque, pour tout jeu ou projet. Un modèle généré reçoit celle de ses photos sources (à ±15 m : c'est la position du photographe, pas un tour de l'objet) ; un modèle importé ou construit, celle de photos du lieu (`locate --photos`) ;
+- **modèle généré** : « Taille réelle » lui donne sa hauteur ou sa plus grande dimension, et le met en mètres ; « Garder une retouche comme variante… » fait d'un fichier retouché dans Blender (un socle ajouté, une pièce retirée) un modèle à part, avec son aperçu et sa version jeu ;
+- **repérage** : l'onglet « Repérage » liste ce qu'OpenStreetMap connaît le long des trajets (monuments, statues, œuvres, fontaines, ronds-points, lieux de culte), dit ce qui est déjà modélisé et se refait d'un bouton ; la carte est lue dans un extrait gardé sur la machine, aucun trajet n'est envoyé ;
+- **position sur la Terre** : tirée du GPS des photos d'origine (une seule position par objet, à 5 à 16 m près avec un téléphone), recalée à la demande sur OpenStreetMap (centre d'un rond-point, monument, statue, œuvre, fontaine), ou saisie. Avec un extrait local (`osm.extract`), le recalage et la recherche de la ville se font sur place, sans réseau ; « Chercher en ligne (Overpass) » reste là pour des données du jour ; elle suit le modèle dans la bibliothèque, pour tout jeu ou projet. Un modèle généré reçoit celle de ses photos sources (à ±15 m : c'est la position du photographe, pas un tour de l'objet) ; un modèle importé ou construit, celle de photos du lieu (`locate --photos`) ;
 - **vidéos GoPro** : l'objectif « Wide » est redressé d'après le polynôme enregistré dans chaque vidéo, dans « Image d'une vidéo… » comme à l'import d'un tour filmé, et le bas de l'image (guidon, mains) peut être coupé pour une caméra portée sur la poitrine ;
 - **mesurer sans perspective** : une photo isolée est située dans la reconstruction ; il suffit d'y cliquer le pied et le sommet d'un objet de taille connue, posé n'importe où sur le sol, pour connaître l'échelle ;
 - **mesurer** : règle dans la vue 3D, ou mesure sur une photo d'après un objet de taille connue (le scooter du catalogue), avec la moyenne de plusieurs mesures, pour donner l'échelle à la finition ; voir `docs/GUIDE_PRISE_DE_VUE.md` ;
@@ -56,7 +61,7 @@ Elle fait toute la chaîne sans terminal :
 
 D'un fichier 3D, l'import garde les objets visibles, modificateurs appliqués, et la couleur des matériaux ; les autres cartes (normales, rugosité) sont laissées. Les unités du fichier sont lues comme des mètres, sauf avis contraire. Les petites pièces ne sont pas retirées comme des débris de reconstruction. Une barre en haut affiche l'espace disque, la mémoire disponible et la batterie.
 
-Fonctionnement : `gui/server.py` (bibliothèque standard de Python, aucune installation) n'écoute que sur 127.0.0.1 et exige un jeton tiré au démarrage ; il ne fait que lancer les commandes ci-dessus et `tools/generate_from_photos.py`, une à la fois, avec leurs propres garde-fous, et écrit leur sortie dans `logs/gui/` sur le disque de données. La page `gui/index.html` tient en un fichier ; la vue 3D charge three.js depuis le CDN jsDelivr, et sans réseau la page montre l'aperçu fixe. Vignettes sans métadonnées dans `cache/gui_thumbs/`.
+Fonctionnement : `gui/server.py` (bibliothèque standard de Python, aucune installation) n'écoute que sur 127.0.0.1 et exige un jeton tiré au démarrage ; il ne fait que lancer les commandes ci-dessus et `tools/generate_from_photos.py`, une à la fois, avec leurs propres garde-fous, et écrit leur sortie dans `logs/gui/` sur le disque de données. La page `gui/index.html` tient en un fichier ; la vue 3D charge three.js depuis la copie locale `third_party/three/` (`tools/fetch_three.py`) et ne demande alors rien au réseau ; sans cette copie, depuis le CDN jsDelivr, et l'aperçu fixe s'il ne répond pas. Vignettes sans métadonnées dans `cache/gui_thumbs/`.
 
 Chaque étape lourde vérifie d'abord l'espace disque, la mémoire disponible et l'alimentation, et refuse de tourner en même temps qu'une autre. Une étape déjà faite n'est pas refaite ; `reconstruct --restart` repart de l'alignement. La reconstruction n'a pas d'unité : sans `--height` ou `--longest`, la forme est juste mais la taille arbitraire, et la fiche du modèle le dit.
 
@@ -144,6 +149,46 @@ Deux réglages sont nécessaires à TRELLIS.2 sur cette machine, tous deux dans 
 
 Le calcul est arrêté de lui-même si la mémoire disponible de la machine, le fichier d'échange ou la batterie passent sous leurs seuils.
 
+### Taille réelle et variantes (`processing/generated_model.py`)
+
+Un modèle généré sort sans unité, à peu près 1 de haut. Sa taille ne se mesure pas, elle se donne :
+
+```
+./chantrea-3d scale workspace/generatif/statue --height 4      # ou --longest 8 : la plus grande dimension
+./chantrea-3d publish workspace/generatif/statue --replace     # la bibliothèque le reçoit en mètres
+```
+
+La finition est refaite à cette taille en une dizaine de secondes, à partir du maillage brut. La fiche dit que la dimension est **donnée** (`scale.given`), le modèle reste « non mesuré » et sa forme inventée. La recette 3D Buggy est gardée quand elle avait déjà cette taille (à 5 % près), sinon elle est retirée et à refaire ; une fois la taille donnée, `recipe` ne demande plus `--height`. L'aperçu d'avant est gardé : seule la taille change, et l'envoi à l'éditeur de circuits ne voit pas de changement.
+
+Une retouche faite dans Blender (un socle ajouté, une pièce retirée) se garde comme **variante**, sous son propre nom :
+
+```
+./chantrea-3d variant workspace/generatif/statue ~/blender/statue-socle.blend --id statue-socle --height 6.5 --note "socle ajouté"
+```
+
+Le fichier retouché est copié dans `generatif/<variante>/source/`, converti comme un fichier importé, puis reçoit sa finition : aperçu, version jeu, enveloppe de collision, contrôle par Godot. La variante garde l'origine du modèle de départ (moteur, photos, avertissement, position) et le nomme dans `variant_of`. Sans `--height`, la variante d'un modèle déjà en mètres reste en mètres. Dans les deux commandes, la finition est faite à part puis mise en place : un échec laisse l'export tel qu'il était.
+
+## Repérage le long des trajets (`processing/osm_extract.py`, `processing/route_scout.py`)
+
+Que photographier ? La commande croise des trajets (une balade filmée, le tracé d'un lot de photos) avec un extrait d'OpenStreetMap **déjà présent sur la machine**, et liste ce qui se trouve à moins de 50 m du tracé et qui pourrait se modéliser.
+
+```
+./chantrea-3d scout                          # les trajets de `scout.routes` (config/settings.yaml)
+./chantrea-3d scout ~/traces/tour.gpx --within 30 --worship
+```
+
+- **Sans réseau** : l'extrait est un fichier `.osm.pbf` (un pays entier chez Geofabrik fait quelques dizaines de Mio), indiqué par `osm.extract`. Il est lu sur place, par un lecteur écrit ici (bibliothèque standard et numpy, rien à installer) : 6 s pour le Cambodge la première fois, puis le résultat est gardé dans `cache/osm/`. Aucun trajet ne part vers un service.
+- **Le recalage s'en sert aussi** : `locate --osm` cherche l'objet dans l'extrait, avec les mêmes règles que par Overpass, et la ville dans ses limites administratives (5 s la première fois, au lieu de 40). Sur les six recalages déjà faits par Overpass, mêmes candidats, mêmes distances, même choix. Les données sont celles de la date de l'extrait : `--overpass` (ou « Chercher en ligne » dans l'interface) interroge le service public, qui sert aussi d'office quand il n'y a pas d'extrait ou que la position en sort.
+- **Trajets lus** : GeoJSON (la plus longue ligne), GPX, et les fichiers du projet de vidéos (`trajectory.json`, `gps_track.json`). Ils ne sont que lus.
+- **Ce qui est cherché** : les mêmes sortes que le recalage (`osm_snap.KINDS`), en trois familles : monuments, statues, œuvres et fontaines ; ronds-points sans monument connu ; lieux de culte. Un monument au centre d'un rond-point est listé une fois, avec le diamètre du rond-point.
+- **Pour chaque élément** : distance au tracé, côté, endroit du trajet (km), nombre de passages, trajets qui y passent ; et le modèle de la bibliothèque s'il existe (sûr quand le modèle est recalé sur cet élément, « peut-être » quand il est seulement au même endroit).
+- **Limites** : la liste dit ce qu'OpenStreetMap connaît, pas tout ce qui existe ; les relations ne sont pas lues ; la date des données est celle de l'extrait, écrite dans le rapport.
+- **Le rapport porte des positions** : il est écrit dans `workspace/reperage/reperage.json` sur le disque de données, jamais dans le dépôt. Ce qui s'affiche dans le terminal n'en contient pas.
+
+### Réglages propres à la machine
+
+Le chemin de l'extrait et ceux des trajets rangés ailleurs sur la machine ne vont pas dans `config/settings.yaml`, qui est public : ils se donnent dans `config/settings.local.yaml`, ignoré par git (modèle : `config/settings.local.example.yaml`). Ce fichier complète ou remplace les réglages partagés, section par section.
+
 ## Composants tiers
 
 Non versionnés ici (`third_party/` est ignoré par git) ; à récupérer aux révisions suivantes :
@@ -154,6 +199,7 @@ Non versionnés ici (`third_party/` est ignoré par git) ; à récupérer aux r�
 | `third_party/trellis.cpp` | https://github.com/pwilkin/trellis.cpp (sous-module `thirdparty/ggml` : `f8697b33795db2ee6a2569b40853ca6aaa69f9b9`) | `7c600c64b547fddb989c66df0b1cb045add788ed` | MIT |
 | `third_party/trellis-bin` | binaire publié `trellis-vulkan-linux-x64.tar.gz`, version 0.8.1 (une seule photo) | sha256 `8c2ed7f76ab9f09d3e24dae82b1a52a75d308e853bdfd289e26d57b1f422f33b` | MIT |
 | `third_party/vulkan-headers` | https://github.com/KhronosGroup/Vulkan-Headers | `v1.4.363` (même version que le chargeur Vulkan du système) | Apache-2.0 / MIT |
+| `third_party/three` | three.js, archive `three-0.170.0.tgz` du registre npm ; quatre fichiers gardés (`python3 tools/fetch_three.py`) | `0.170.0`, sha512 vérifiée par le script | MIT |
 | `third_party/vulkan-local` | https://github.com/KhronosGroup/SPIRV-Headers, installé dans ce dossier | `vulkan-sdk-1.4.363.0` | MIT |
 
 Compilation de `trellis-cli` (Vulkan, sans `sudo`) :
@@ -167,3 +213,5 @@ ninja -C third_party/trellis.cpp/build -j 8 trellis-cli
 ```
 
 Poids des modèles : `python3 tools/fetch_models.py triposr trellis512` (révisions et empreintes figées dans le script).
+
+Vue 3D de l'interface : `python3 tools/fetch_three.py` copie three.js dans `third_party/three/` (1,4 Mio). Le serveur de l'interface s'en sert dès qu'elle est là, à la version que la page attend, et la page ne demande alors plus rien au réseau. Sans cette copie, three.js vient du CDN jsDelivr, et la vue retombe sur l'aperçu fixe quand il ne répond pas.

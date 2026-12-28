@@ -103,12 +103,20 @@ def generated_metadata(folder_meta: dict, export_dir: Path, model_id: str, godot
     game = godot.get("model_game.glb", {})
     size = game.get("size") or [stats["bbox_size"][0], stats["bbox_size"][2], stats["bbox_size"][1]]
     keep = ("engine", "engine_license", "engine_commit", "device", "warning", "azimuths_deg", "adapters",
-            "location", "place", "names", "name_from", "name_source", "name_previous", "wikidata")
+            "location", "place", "names", "name_from", "name_source", "name_previous", "wikidata", "variant_of")
+    # Taille réelle : seulement si elle a été donnée et appliquée par la finition (processing/generated_model.py).
+    # Elle n'est pas mesurée, et la fiche le dit ; les GLB sont alors en mètres, comme ceux des autres méthodes.
+    given = folder_meta.get("scale") or {}
+    known = bool(given.get("known")) and bool((stats.get("scale") or {}).get("known") or given.get("metres") is None)
+    scale = {"known": True, "given": True, "basis": given.get("basis"), "metres": given.get("metres"),
+             "note": given.get("note") or "dimension donnée, pas mesurée"} if known else \
+        {"known": False, "basis": None, "metres": None, "note": "forme inventée par l'IA, sans échelle"}
     return {
         "id": model_id, "name": folder_meta.get("name") or model_id, "category": folder_meta.get("category"),
         "method": "génératif", "measured": False,
-        "scale": {"known": False, "basis": None, "metres": None, "note": "forme inventée par l'IA, sans échelle"},
-        "unit": "unité du modèle (échelle réelle inconnue)", "size": {"x": size[0], "y": size[1], "z": size[2]},
+        "scale": scale, **({"height_above_ground": stats.get("top_above_ground")} if known else {}),
+        "unit": "m" if known else "unité du modèle (échelle réelle inconnue)",
+        "size": {"x": size[0], "y": size[1], "z": size[2]},
         "up_axis": "+Y (glTF)", "origin": "au niveau du sol, au centre de l'emprise",
         "collision_hint": {"type": "box", "size": list(size), "center": [0.0, round(size[1] / 2, 4), 0.0]},
         "collision": stats.get("collision"), "files": dict(FILES),

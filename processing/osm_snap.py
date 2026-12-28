@@ -99,6 +99,11 @@ def place(lat: float, lon: float, *, cache_dir: Path | None, url: str = DEFAULT_
         t = el.get("tags") or {}
         if t.get("admin_level"):
             by_level.setdefault(t["admin_level"], t)
+    return place_from_levels(by_level)
+
+
+def place_from_levels(by_level: dict) -> dict | None:
+    """La fiche de lieu, d'après les étiquettes de la limite qui contient la position à chaque niveau."""
     if not by_level:
         return None
     pick = lambda lv: display_name(by_level[lv]) if lv in by_level else None
@@ -160,12 +165,36 @@ def candidates(data: dict, lat: float, lon: float) -> list[dict]:
     return out
 
 
+def _within(el: dict, lat: float, lon: float, radius_m: float) -> bool:
+    """Comme `around` d'Overpass : un point dans le rayon, ou une ligne dont un point ou un segment y passe."""
+    if el.get("type") == "node":
+        return el.get("lat") is not None and _dist(lat, lon, el["lat"], el["lon"]) <= radius_m
+    k = math.radians(1) * R_EARTH
+    pts = [((g["lon"] - lon) * k * math.cos(math.radians(lat)), (g["lat"] - lat) * k) for g in el.get("geometry") or [] if g]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:] or pts):
+        dx, dy = x1 - x0, y1 - y0
+        t = 0.0 if not (dx or dy) else max(0.0, min(1.0, -(x0 * dx + y0 * dy) / (dx * dx + dy * dy)))
+        if math.hypot(x0 + t * dx, y0 + t * dy) <= radius_m:
+            return True
+    return False
+
+
 def search(lat: float, lon: float, uncertainty_m: float, *, cache_dir: Path | None, url: str = DEFAULT_URL,
-           margin_m: float = 25.0) -> dict:
-    """Cherche autour de (lat, lon) ; rend la requête faite, les candidats et celui retenu d'office (ou None)."""
+           margin_m: float = 25.0, local: dict | None = None) -> dict:
+    """Cherche autour de (lat, lon) ; rend la requête faite, les candidats et celui retenu d'office (ou None).
+
+    `local` : les éléments d'un extrait lu sur place (processing/osm_extract.py). Aucune requête n'est alors
+    faite ; les mêmes règles s'appliquent, sur des données à la date de l'extrait.
+    """
     radius = uncertainty_m + margin_m
-    data = fetch(query_text(lat, lon, radius), cache_dir, url)
+    if local is not None:
+        ex = local.get("extract") or {}
+        data = {"elements": [e for e in local.get("elements", []) if _within(e, lat, lon, radius)]}
+        service = f"extrait local {ex.get('file') or ''} (données du {ex.get('data_date') or 'date inconnue'})"
+    else:
+        data, service = fetch(query_text(lat, lon, radius), cache_dir, url), url
     found = candidates(data, lat, lon)
     near = [c for c in found if c["distance_m"] <= uncertainty_m]
-    return {"queried": time.strftime("%Y-%m-%d %H:%M:%S"), "radius_m": round(radius, 1), "service": url,
-            "candidates": found[:12], "auto": near[0]["element"] if near else None, "attribution": ATTRIBUTION}
+    return {"queried": time.strftime("%Y-%m-%d %H:%M:%S"), "radius_m": round(radius, 1), "service": service,
+            "local": local is not None, "candidates": found[:12], "auto": near[0]["element"] if near else None,
+            "attribution": ATTRIBUTION}

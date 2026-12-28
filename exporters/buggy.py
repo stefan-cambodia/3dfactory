@@ -97,7 +97,9 @@ def model_folder(cfg: dict, ref: str) -> tuple[Path, Path, dict]:
 
 def scale_args(meta: dict, height: float | None) -> tuple[list[str], str]:
     """Options d'échelle pour from_mesh.py, et d'où vient l'échelle (pour la fiche)."""
-    known = bool((meta.get("scale") or {}).get("known")) and (meta.get("measured") or meta.get("method") == "importé")
+    given = bool((meta.get("scale") or {}).get("given"))        # modèle généré mis à la taille qu'on lui a donnée
+    known = bool((meta.get("scale") or {}).get("known")) and (meta.get("measured") or meta.get("method") == "importé"
+                                                              or given)
     if height is not None:
         if not 0.01 <= height <= 60:
             raise ValueError("hauteur hors des limites du format des circuits (0,01 à 60 m)")
@@ -105,6 +107,7 @@ def scale_args(meta: dict, height: float | None) -> tuple[list[str], str]:
                                                                                if known else ""))
     if known:
         return ["--scale", "1"], ("échelle mesurée du modèle (mètres)" if meta.get("measured")
+                                  else "taille donnée au modèle (mètres), forme non mesurée" if given
                                   else "échelle du fichier importé (mètres)")
     raise ValueError("ce modèle n'a pas d'échelle réelle (modèle généré, ou photogrammétrie sans dimension) : "
                      "donner sa hauteur en mètres avec --height")
@@ -265,16 +268,35 @@ def check_in_game(cfg: dict, recipe_file: Path, kind: str, parts: int, *, refres
     return result
 
 
-def carry_over(previous: dict | None, export: Path) -> dict | None:
+def same_size(a, b, *, tolerance: float = 0.05, floor_m: float = 0.05) -> bool:
+    """Deux tailles [x, y, z] égales à 5 % près (et 5 cm) : celle d'une recette et celle du modèle qu'elle décrit."""
+    try:
+        return len(a) == len(b) == 3 and all(abs(x - y) <= max(tolerance * max(abs(x), abs(y)), floor_m)
+                                             for x, y in zip(a, b))
+    except TypeError:
+        return False
+
+
+def carry_over(previous: dict | None, export: Path, *, origin: Path | None = None,
+               size: list | None = None) -> dict | None:
     """Le bloc 3d_buggy d'une ancienne fiche, s'il vaut encore : sa recette est plus récente que le modèle.
 
     Sert aux étapes qui réécrivent la fiche (export, finition d'un modèle généré) : une recette faite sur un
     modèle refait depuis ne doit pas suivre, elle serait fausse.
+
+    `origin` et `size` : la finition vient d'être refaite à partir du fichier `origin`, et le modèle mesure `size`
+    ([x, y, z] en mètres, Y vers le haut). Si la recette est plus récente que ce fichier et a déjà cette taille,
+    c'est le même modèle, seulement remis à l'échelle : la recette, déjà en mètres, vaut encore.
     """
     block = ((previous or {}).get("adapters") or {}).get(TARGET)
     if not block:
         return None
     recipe, model = export / OUT_DIR / FILES["recipe"], export / "model_high.glb"
-    if recipe.is_file() and model.is_file() and recipe.stat().st_mtime >= model.stat().st_mtime:
+    if not (recipe.is_file() and model.is_file()):
+        return None
+    if recipe.stat().st_mtime >= model.stat().st_mtime:
+        return block
+    if origin is not None and size and Path(origin).is_file() \
+            and recipe.stat().st_mtime >= Path(origin).stat().st_mtime and same_size(block.get("size_m"), size):
         return block
     return None

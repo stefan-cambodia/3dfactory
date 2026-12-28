@@ -61,6 +61,19 @@ godot:
 # Position des objets sur la Terre (chantrea-3d locate) : recalage sur OpenStreetMap, à la demande seulement.
 osm:
   overpass_url: https://overpass-api.de/api/interpreter
+  # Extrait local d'OpenStreetMap (.osm.pbf d'un pays, Geofabrik) : lu sur place, sans aucune requête, par
+  # `chantrea-3d scout` (repérage) et par `chantrea-3d locate --osm` (recalage, ville). Il n'est que lu.
+  # Son chemin dépend de la machine : le donner dans config/settings.local.yaml (voir settings.local.example.yaml).
+  # Vide : le recalage interroge Overpass, et le repérage n'a pas de carte.
+  extract:
+
+# Repérage (chantrea-3d scout) : ce qu'OpenStreetMap connaît le long de ces trajets, à moins de within_m du tracé.
+# Les trajets ne sont que lus. Le rapport porte des positions : il reste sur le disque de données.
+# D'autres trajets (balades filmées, traces GPX) se nomment dans config/settings.local.yaml.
+scout:
+  routes:
+    - "{data_root}/workspace/*/trace.geojson"             # tracé d'un lot de photos
+  within_m: 50
 
 # Éditeur de circuits (3D Buggy) : boîte de dépôt où `chantrea-3d send` dépose recette et position d'un objet
 # (exporters/circuit_editor.py). Sur le disque externe, hors de tout dépôt git ; un envoi échoue si le disque est absent.

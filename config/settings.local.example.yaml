@@ -1,0 +1,12 @@
+# Modèle de config/settings.local.yaml : les réglages propres à une machine, hors du dépôt.
+# Copier ce fichier sous le nom settings.local.yaml, puis l'adapter. Ils complètent ou remplacent ceux de
+# settings.yaml : une section se fusionne clé par clé, une liste ou une valeur remplace celle de settings.yaml.
+
+osm:
+  # Extrait OpenStreetMap d'un pays (.osm.pbf, par exemple chez Geofabrik) : repérage et recalage sans réseau.
+  extract: ~/cartes/cambodia-latest.osm.pbf
+
+scout:
+  routes:
+    - ~/traces/*.gpx                                # traces GPX, GeoJSON, ou trajectory.json d'un autre outil
+    - "{data_root}/workspace/*/trace.geojson"       # tracé d'un lot de photos (à répéter : la liste remplace l'autre)

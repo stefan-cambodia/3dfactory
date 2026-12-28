@@ -217,7 +217,7 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
   <p class="eyebrow">Suivi du projet</p>
   <h1>Chantrea 3D Factory</h1>
   <p class="lede">Atelier local qui transforme des photos d'objets réels en modèles 3D texturés pour Godot, sur un portable Intel Arc sans CUDA.</p>
-  <p class="stamp">Mis à jour le <b id="maj">26 décembre 2026</b>. Étape en cours : <b id="etape">phase 4 ; sept modèles dans la bibliothèque et dans la boîte de l'éditeur de circuits, dont les cinq monuments de Kep</b>.</p>
+  <p class="stamp">Mis à jour le <b id="maj">28 décembre 2026</b>. Étape en cours : <b id="etape">phase 4 ; huit modèles dans la bibliothèque, sept dans la boîte de l'éditeur de circuits, dont les cinq monuments de Kep</b>.</p>
 </header>
 
 <section id="phases" aria-label="Phases">
@@ -236,6 +236,11 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card">
       <h3>Fait</h3>
       <ul id="fait">
+        <li><b>Statue dorée de Kep avec son socle</b> (28 décembre, midi, ton choix) : publiée dans la bibliothèque (2,5 × 2,5 m au sol, 6,5 m de haut, recette de 128 pièces) et renvoyée à l'éditeur de circuits en <b>révision 4</b>, avec un aperçu qui montre le socle. L'ancienne version reste dans la bibliothèque sous le nom « Statue dorée de Kep (sans socle) ».</li>
+        <li><b>Recalage sans réseau</b> (28 décembre, étape 13 ter, à ton accord) : « Recaler sur OpenStreetMap » et « Chercher la ville » lisent l'extrait du Cambodge gardé sur la machine. Plus aucune position ne part vers un service, et plus de panne comme le 16 décembre. Refaits dans l'extrait, les six recalages déjà obtenus par Overpass donnent les mêmes candidats, les mêmes distances et le même choix. La ville se trouve en 5 s au lieu de 40. « Chercher en ligne (Overpass) » reste pour des données du jour.</li>
+        <li><b>Vue 3D sans réseau</b> (28 décembre, étape 12 quater, à ton accord) : three.js 0.170.0 est copié dans le projet (1,4 Mio, empreinte vérifiée). Contrôle fait : la statue s'affiche en 3D sans qu'aucune demande sorte de la machine.</li>
+        <li><b>Repérage le long des trajets</b> (28 décembre, fin de matinée, étape 13 bis). L'onglet « Repérage » de l'interface (ou <code>chantrea-3d scout</code>) liste ce qu'OpenStreetMap connaît à moins de 50 m de tes trajets et qui pourrait se modéliser. Sur sept trajets (124,5 km) : <b>19 monuments, statues ou œuvres</b>, 1 rond-point sans monument connu, 6 lieux de culte. Quatre sont déjà modélisés, un est à vérifier, <b>14 restent à faire</b>. La carte est lue dans un extrait du Cambodge gardé sur la machine (données du 12 novembre) : aucun trajet n'est envoyé, aucune requête n'est faite. La liste dit ce qu'OpenStreetMap connaît, pas tout ce qui existe : le calmar de Kep n'y est pas.</li>
+        <li><b>Taille réelle et variantes des modèles générés</b> (28 décembre, étapes 12 bis et 12 ter). Un modèle généré sortait sans unité, et seule sa recette connaissait sa taille. Il la reçoit maintenant dans sa fiche « Taille réelle » (ou <code>chantrea-3d scale</code>) : <b>statue dorée, 4 m ; calmar, 2,68 m</b>, tous deux en mètres dans la bibliothèque. La taille est donnée, jamais mesurée, et la fiche le dit. Une retouche faite dans Blender se garde comme variante (« Garder une retouche comme variante… », ou <code>chantrea-3d variant</code>) : <b>la statue avec socle (6,5 m) a enfin son propre aperçu</b> et une version jeu. Les recettes 3D Buggy sont gardées. 127 tests réussis.</li>
         <li><b>Garuda et dauphins de Kep recalés et renvoyés</b> (26 décembre, 13 h, à ton accord) : tous deux sont au centre d'un rond-point qu'OpenStreetMap connaît, la position passe de ±28 m et ±15 m à <b>±2 m</b>. Garuda révision 6, dauphins révision 4. Pour les dauphins, le rond-point était à 19 m de la moyenne GPS, hors du rayon : je l'ai choisi après contrôle (photos, seul rond-point à 200 m, 4 positions GPS seulement pour 25 photos). La bibliothèque a maintenant aussi leur recette 3D Buggy. Les cinq monuments de Kep ont une position.</li>
         <li><b>Trois monuments de Kep renvoyés avec leur position</b> (26 décembre, à ton accord) : calmar (révision 2), statue dorée (révision 3), coquillage (révision 2). <b>Statue recalée sur OpenStreetMap, à ±2 m</b> : le monument trouvé est sans nom, je l'ai vérifié sur les deux photos (il est entre les deux prises de vue, et l'éclairage concorde). Calmar et coquillage ne sont pas dans OpenStreetMap : ils gardent la position des photos, à ±15 m. Les trois sont republiés dans la bibliothèque, avec leur ville.</li>
         <li><b>Une republication ne perd plus le nom</b> (26 décembre) : « Calmar géant de Kep » serait redevenu « calmar-kep ». Trouvé par un essai à blanc avant de republier, corrigé et testé.</li>
@@ -313,10 +318,8 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
         <li><b>Côté manquant du rond-point de Kampot</b> : toujours pas photographié (22 photos).</li>
         <li><b>Outils</b> :
           <ul>
-            <li>variante d'un modèle généré (socle ajouté) : lui donner son aperçu et sa version jeu ;</li>
-            <li>garder dans la bibliothèque la hauteur donnée à un modèle généré ;</li>
-            <li>vraie vidéo de téléphone ou de GoPro ;</li>
-            <li>repérer les monuments le long des balades.</li>
+            <li>du repérage à l'image : ouvrir la vidéo d'une balade à la seconde où elle passe devant un monument repéré, pour en tirer une image et générer un modèle sans retourner sur place (à essayer) ;</li>
+            <li>vraie vidéo de téléphone ou de GoPro.</li>
           </ul></li>
         <li><b>Adaptateur Cambodia Rally</b> : bloqué par le jeu, qui ne lit pas encore les recettes.</li>
         <li><b>Plus tard</b> : les monuments envoyés par d'autres personnes, après tes décisions.</li>
@@ -326,10 +329,11 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
     <div class="card ask">
       <h3>J'attends de toi</h3>
       <ul id="attente">
-        <li><b>Dans l'éditeur de circuits</b> (onglet Objets, encadré « Arrivés de la Factory ») : prendre les cinq monuments de Kep, renvoyés avec leur position : Garuda (révision 6), dauphins (révision 4), statue dorée (révision 3), calmar (révision 2), coquillage (révision 2). Le rond-point de Kampot y attend aussi, identique à ce qui est déjà pris.</li>
-        <li><b>Statue dorée</b> : la bibliothèque a la version sans socle, l'éditeur la version avec socle. Laquelle garder ?</li>
+        <li><b>Dans l'éditeur de circuits</b> (onglet Objets, encadré « Arrivés de la Factory ») : prendre les cinq monuments de Kep, renvoyés avec leur position : Garuda (révision 6), dauphins (révision 4), statue dorée (révision 4, avec socle), calmar (révision 2), coquillage (révision 2). Le rond-point de Kampot y attend aussi, identique à ce qui est déjà pris.</li>
+        <li><b>Statue dorée sans socle</b> : elle reste dans la bibliothèque à côté de la nouvelle. La retirer ou la laisser ?</li>
         <li><b>Coquillage</b> : OpenStreetMap a un monument sans nom à 16 m de la photo. D'après les ombres, ce n'est pas lui ; dis-moi si tu sais que si.</li>
-        <li><b>GitHub</b> : tout est poussé, travail du 26 décembre compris (<code>be210bb</code>) ; je ne pousse que sur ta demande.</li>
+        <li><b>Repérage</b> : choisir, dans l'onglet « Repérage » de l'interface, les prochains monuments à photographier parmi les 14 trouvés le long de tes trajets.</li>
+        <li><b>Historique public</b> : l'identifiant OpenStreetMap du rond-point de Kampot n'est plus dans les fichiers, mais reste dans l'historique du dépôt depuis le 5 décembre. Le réécrire pour l'en retirer ?</li>
         <li><b>Rond-point de Kampot</b> : le côté manquant reste à photographier.</li>
       </ul>
     </div>
@@ -492,6 +496,18 @@ footer { border-top: 1px solid var(--line); padding-top: 16px; color: var(--mute
 <section id="journal">
   <h2>Journal</h2>
   <ol class="journal" id="journal-lignes">
+    <li>
+      <time datetime="2026-12-28T12:45">28 décembre 2026, 12 h 45</time>
+      <p>Réponse reçue : « avec socle, ok pour les 3 propositions ». Statue dorée avec socle publiée (6,5 m) et renvoyée à l'éditeur en révision 4 ; l'ancienne gardée sous le nom « (sans socle) ». Recalage et ville lus dans l'extrait local d'OpenStreetMap, sans réseau, avec les mêmes résultats qu'Overpass sur les six cas réels. three.js 0.170.0 copié dans le projet (archive du registre npm, empreinte vérifiée) : la vue 3D ne demande plus rien au réseau. Les chemins vers les autres projets sont sortis des réglages publics. 147 tests réussis, 1 sauté. Travail du jour commité et poussé sur GitHub.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-28T11:45">28 décembre 2026, 11 h 45</time>
+      <p>À « continue », sans réponse aux questions du matin : étape 13 bis. <code>chantrea-3d scout</code> et l'onglet « Repérage » croisent sept trajets (124,5 km) avec un extrait d'OpenStreetMap gardé sur la machine. Trouvés à moins de 50 m : 19 monuments, statues ou œuvres (4 déjà modélisés, 1 à vérifier), 1 rond-point, 6 lieux de culte. Lecteur de l'extrait écrit ici, sans rien installer, et vérifié contre les 7 réponses d'Overpass déjà gardées (même place, mêmes étiquettes). Défaut d'interface trouvé à l'essai et corrigé : le cinquième onglet débordait. 139 tests réussis, 1 sauté. Aucune installation, aucune requête à OpenStreetMap, rien de commité ni de poussé.</p>
+    </li>
+    <li>
+      <time datetime="2026-12-28T08:05">28 décembre 2026, 8 h 05</time>
+      <p>À « continue » : reprise d'un travail coupé à 7 h 20. Deux commandes nouvelles, aussi dans l'interface : <code>scale</code> donne sa taille réelle à un modèle généré, <code>variant</code> garde une retouche faite dans Blender comme modèle à part. Essayées d'abord sur des copies, puis appliquées : statue dorée (4 m) et calmar (2,68 m) republiés en mètres, statue avec socle (6,5 m) refaite avec son aperçu et sa version jeu, ni publiée ni renvoyée. Quatre défauts corrigés en chemin, dont un qui faisait passer un modèle seulement remis à l'échelle pour « modifié depuis l'envoi ». Galerie mise à jour. Rien de commité ni de poussé. Batterie : 97 % à 7 h 39, 89 % à 7 h 58.</p>
+    </li>
     <li>
       <time datetime="2026-12-26T16:53">26 décembre 2026, 16 h 53</time>
       <p>À ta demande : travail du jour commité et poussé sur le dépôt public (<code>be210bb</code>, 22 fichiers), après contrôle qu'aucune position réelle, aucun identifiant OpenStreetMap ni aucune donnée personnelle n'y entre.</p>

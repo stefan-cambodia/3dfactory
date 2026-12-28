@@ -10,7 +10,7 @@ git, qui est public).
 
 Écartés : les essais (dossiers qui commencent par « _ »), tout modèle fait à partir de la médiathèque privée
 (~/videcode/phlov-footage), qui ne doit jamais être publiée, et tout modèle dont la fiche porte
-`"gallery": false` (un essai raté gardé sur le disque, ou une variante qui n'a pas d'aperçu à elle), ainsi qu'une
+`"gallery": false` (un essai raté gardé sur le disque, ou une variante qu'on ne veut pas montrer), ainsi qu'une
 photogrammétrie dont moins de la moitié des photos se sont alignées (un morceau d'objet).
 """
 from __future__ import annotations
@@ -100,7 +100,8 @@ def card(m: dict) -> str:
         facts.append(f"photogrammétrie, {m['photos']} photos alignées sur {m['photos_total']}")
     if m["size"]:
         s = m["size"]
-        facts.append(f"{_fmt(s['x'])} × {_fmt(s['z'])} m au sol, {_fmt(m['height'] or s['y'])} m de haut")
+        facts.append(f"{_fmt(s['x'])} × {_fmt(s['z'])} m au sol, {_fmt(m['height'] or s['y'])} m de haut"
+                     + (" (taille donnée, pas mesurée)" if m["generated"] else ""))
     elif not m["generated"] and not m["imported"]:
         facts.append("échelle pas encore fixée")
     t = m["triangles"]
@@ -160,7 +161,7 @@ footer{max-width:1340px;margin:0 auto;padding:8px max(5vw,16px) 40px;color:var(-
 <p class="lead">Les objets modélisés par Chantrea 3D Factory, chacun montré par sa capture. __COUNT__</p></header>
 <section><h2>Mesurés, à partir d'un tour de photos</h2><p class="sub">Photogrammétrie : la forme vient des photos, à l'échelle réelle quand une dimension est connue.</p>
 <div class="grid">__MEASURED__</div></section>
-<section><h2>Générés par IA, à partir d'une ou deux photos</h2><p class="sub">La face cachée est inventée par le modèle : forme plausible, pas mesurée, sans échelle.</p>
+<section><h2>Générés par IA, à partir d'une ou deux photos</h2><p class="sub">La face cachée est inventée par le modèle : forme plausible, pas mesurée. Une taille, quand elle est dite, a été donnée et non mesurée.</p>
 <div class="grid">__GENERATED__</div></section>
 __IMPORTED__<footer>Mis à jour le __DATE__.</footer>
 </body></html>

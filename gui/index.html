@@ -65,8 +65,8 @@ header h1 span { color: var(--accent); }
 main { display: grid; grid-template-columns: 300px 1fr; min-height: 0; }
 aside { border-right: 1px solid var(--line); background: var(--surface); display: flex; flex-direction: column;
   min-height: 0; }
-.tabs { display: flex; border-bottom: 1px solid var(--line); }
-.tabs button { flex: 1; border: 0; border-radius: 0; background: none; padding: 10px 4px;
+.tabs { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--line); }   /* cinq onglets : deux rangs dans 300 px */
+.tabs button { flex: 1 1 auto; border: 0; border-radius: 0; background: none; padding: 10px 4px;
   border-bottom: 2px solid transparent; color: var(--muted); }
 .tabs button[aria-selected=true] { color: var(--ink); border-bottom-color: var(--accent); font-weight: 600; }
 .tabs .count { font-size: 11px; color: var(--muted); margin-left: 3px; }
@@ -92,6 +92,8 @@ header h1 { cursor: pointer; }
   background: none; }
 .item:hover { background: var(--sunk); }
 .item[aria-current=true] { background: var(--accent-soft); border-color: var(--accent); }
+.item.bare { grid-template-columns: 1fr; padding-left: 10px; }   /* repérage : pas d'image */
+.item > span:last-child { min-width: 0; }                        /* un long titre se coupe au lieu de déborder */
 .item img, .item .noimg { width: 52px; height: 52px; object-fit: cover; border-radius: 6px; background: var(--sunk); }
 .item .t { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .s { font-size: 12px; color: var(--muted); }
@@ -282,6 +284,10 @@ form.flash { outline: 2px solid var(--accent); outline-offset: 4px; border-radiu
 .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
 #list h4.group { margin: 12px 8px 4px; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
 .tabs button { padding: 10px 2px; font-size: 13px; }
+table.plain { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.plain th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); }
+table.plain td { padding: 4px 10px 4px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+table.plain tr:last-child td { border-bottom: 0; }
 button.chip { border: 0; cursor: pointer; font: inherit; font-size: 12px; }
 button.chip:hover { filter: brightness(0.95); }
 .lightbox img { display: block; max-width: 92vw; max-height: 80vh; }
@@ -307,6 +313,7 @@ button.chip:hover { filter: brightness(0.95); }
       <button role="tab" data-tab="generated" aria-selected="false">Générés<span class="count" id="c-generated"></span></button>
       <button role="tab" data-tab="imported" aria-selected="false">Importés<span class="count" id="c-imported"></span></button>
       <button role="tab" data-tab="library" aria-selected="false">Bibliothèque<span class="count" id="c-library"></span></button>
+      <button role="tab" data-tab="scout" aria-selected="false" title="Ce qu'OpenStreetMap connaît le long de tes trajets : monuments, statues, ronds-points">Repérage<span class="count" id="c-scout"></span></button>
     </div>
     <div class="filter"><input type="search" id="filter" placeholder="Chercher : nom, ville, catégorie…" aria-label="Chercher dans la liste"></div>
     <div id="list"></div>
@@ -390,8 +397,8 @@ button.chip:hover { filter: brightness(0.95); }
 <dialog id="dlg-model">
   <form class="dlg" method="dialog">
     <div class="dh">
-      <h2>Ouvrir un fichier 3D : Blender, glTF, OBJ, FBX…</h2>
-      <p class="muted" style="margin:0">Un modèle déjà fait (dans Blender ou ailleurs) entre dans la chaîne : version jeu allégée, aperçu, contrôle par Godot, puis bibliothèque ou recette 3D Buggy. Seuls les objets visibles sont pris, modificateurs appliqués ; des matériaux, seule la couleur est gardée. Le fichier n'est pas modifié.</p>
+      <h2 id="model-title">Ouvrir un fichier 3D : Blender, glTF, OBJ, FBX…</h2>
+      <p class="muted" style="margin:0" id="model-intro">Un modèle déjà fait (dans Blender ou ailleurs) entre dans la chaîne : version jeu allégée, aperçu, contrôle par Godot, puis bibliothèque ou recette 3D Buggy. Seuls les objets visibles sont pris, modificateurs appliqués ; des matériaux, seule la couleur est gardée. Le fichier n'est pas modifié.</p>
     </div>
     <div class="db">
       <div class="browser" id="br-model"></div>
@@ -399,8 +406,9 @@ button.chip:hover { filter: brightness(0.95); }
       <div class="fields">
         <label>Identifiant <input type="text" id="model-id" size="20" placeholder="ex. fontaine"></label>
         <label>Nom lisible <input type="text" id="model-name" size="20"></label>
-        <label><input type="checkbox" id="model-real" checked> unités du fichier = mètres réels</label>
-        <label>ou hauteur réelle <input type="number" id="model-height" step="0.001" min="0.001" placeholder="m"></label>
+        <label id="model-real-wrap"><input type="checkbox" id="model-real" checked> unités du fichier = mètres réels</label>
+        <label><span id="model-height-label">ou hauteur réelle</span> <input type="number" id="model-height" step="0.001" min="0.001" placeholder="m"></label>
+        <label id="model-note-wrap" class="hidden">Ce qui a changé <input type="text" id="model-note" size="22" maxlength="120" placeholder="ex. socle ajouté"></label>
       </div>
     </div>
     <div class="df">
@@ -498,7 +506,8 @@ button.chip:hover { filter: brightness(0.95); }
   "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/" } }
 </script>
 <script type="module">
-// Visionneuse 3D. Chargée depuis un CDN : sans réseau, la page garde l'aperçu image.
+// Visionneuse 3D. three.js vient de la copie locale (third_party/three, tools/fetch_three.py) quand elle existe :
+// le serveur réécrit alors la carte d'import ci-dessus. Sinon d'un CDN, et sans réseau la page garde l'aperçu image.
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
@@ -712,6 +721,7 @@ async function api(path, body) {
 }
 
 const S = { tab: "objects", selected: null, objects: [], generated: [], imported: [], library: { objects: [] }, machine: null,
+  scout: { report: null, configured: {} },
   job: null, logN: null, logOffset: 0, onJobEnd: null, viewer: null, dataRoot: "" };
 
 /* ------------------------------------------------------------------ barre machine */
@@ -742,6 +752,7 @@ function renderList() {
   $("#c-generated").textContent = S.generated.length || "";
   $("#c-imported").textContent = S.imported.length || "";
   $("#c-library").textContent = S.library.objects.length || "";
+  $("#c-scout").textContent = scoutShown().length || "";
   let items = [];
   if (S.tab === "objects") {
     if (!S.objects.length) list.append(el("p", { class: "empty", text: "Aucun objet importé. « Nouvel objet… » pour commencer." }));
@@ -757,7 +768,7 @@ function renderList() {
   } else if (S.tab === "generated") {
     if (!S.generated.length) list.append(el("p", { class: "empty", text: "Aucun modèle généré." }));
     const trial = g => /(^|\/)_/.test(g.path);
-    const gen = g => ({ key: "g:" + g.path, title: g.name, sub: `${g.engine} · ${g.photos} photo${g.photos > 1 ? "s" : ""} · ${g.group}`,
+    const gen = g => ({ key: "g:" + g.path, title: g.name, sub: `${g.engine} · ${g.photos} photo${g.photos > 1 ? "s" : ""} · ${g.variant_of ? "variante de " + g.variant_of.id : g.group}`,
       img: g.files.preview ? dataUrl(g.files.preview) : null });
     const trials = S.generated.filter(trial);
     items = S.generated.filter(g => !trial(g)).map(gen);
@@ -767,6 +778,16 @@ function renderList() {
     items = S.imported.map(m => ({ key: "i:" + m.path, title: m.name || m.id,
       sub: `${(m.source.format || "").toUpperCase()} · ${m.unit === "m" ? "en mètres" : "sans échelle"}${m.published ? " · publié" : ""}`,
       img: m.files.preview ? dataUrl(m.files.preview) : null }));
+  } else if (S.tab === "scout") {
+    items.push({ key: "s:", bare: true, title: "Vue d'ensemble", sub: S.scout.report ? `${S.scout.report.routes.length} trajet(s) · fait le ${S.scout.report.made.slice(0, 10).split("-").reverse().join("/")}` : "pas encore fait" });
+    for (const [group, title] of SCOUT_GROUPS) {
+      const found = scoutShown().filter(i => i.group === group);
+      if (!found.length) continue;
+      items.push({ header: title, count: found.length });
+      for (const i of found) items.push({ key: "s:" + i.element, bare: true, title: i.name || `(${i.what} sans nom)`, extra: `${i.what} ${Object.values(i.names || {}).join(" ")} ${i.routes.map(r => r.route).join(" ")} ${i.model?.id || ""}`,
+        sub: [i.name ? i.what : null, `${fmt(i.distance_m, 0)} m du tracé`, i.routes.length > 1 ? `${i.routes.length} trajets` : i.routes[0].route,
+          i.model ? (i.model.sure ? "déjà modélisé" : "peut-être déjà modélisé") : null].filter(Boolean).join(" · ") });
+    }
   } else {
     if (!S.library.objects.length) list.append(el("p", { class: "empty", text: "La bibliothèque est vide. Un objet exporté s'y publie depuis sa fiche." }));
     const where = o => o.place?.city ? [o.place.city, o.place.province !== o.place.city ? o.place.province : null, o.place.country].filter(Boolean).join(", ") : "Lieu inconnu";
@@ -796,8 +817,8 @@ function renderList() {
   }
   for (const it of items) {
     if (it.header) { list.append(el("h4", { class: "group", text: `${it.header} (${it.count})` })); continue; }
-    list.append(el("button", { class: "item", "aria-current": S.selected === it.key ? "true" : "false", onclick: () => select(it.key) },
-      it.img ? el("img", { src: it.img, alt: "", loading: "lazy" }) : el("span", { class: "noimg" }),
+    list.append(el("button", { class: it.bare ? "item bare" : "item", "aria-current": S.selected === it.key ? "true" : "false", onclick: () => select(it.key) },
+      it.bare ? null : it.img ? el("img", { src: it.img, alt: "", loading: "lazy" }) : el("span", { class: "noimg" }),
       el("span", {}, el("div", { class: "t", text: it.title }), el("div", { class: "s", text: it.sub }),
         it.dots ? el("div", { class: "dots" }, it.dots.map(c => el("i", { class: c }))) : null)));
   }
@@ -814,9 +835,9 @@ function alignClass(a) {
 }
 
 async function refreshLists() {
-  const [objects, generated, imported, lib] = await Promise.all([api("/api/objects"), api("/api/generated"),
-    api("/api/imported"), api("/api/library")]);
-  S.objects = objects; S.generated = generated; S.imported = imported; S.library = lib;
+  const [objects, generated, imported, lib, scout] = await Promise.all([api("/api/objects"), api("/api/generated"),
+    api("/api/imported"), api("/api/library"), api("/api/scout")]);
+  S.objects = objects; S.generated = generated; S.imported = imported; S.library = lib; S.scout = scout;
   renderList();
 }
 
@@ -867,7 +888,7 @@ function viewerBlock(models, preview, { measured, unitNote, onScale, groundHeigh
     msg.remove();
     if (preview) box.prepend(el("img", { class: "fallback", src: preview, alt: "Aperçu du modèle" }));
     else box.append(el("div", { class: "msg", text: "Pas d'aperçu." }));
-    dims.textContent = window.Viewer3D ? "" : "vue 3D indisponible (pas de réseau pour three.js) : aperçu fixe";
+    dims.textContent = window.Viewer3D ? "" : "vue 3D indisponible (three.js introuvable : ni copie locale, ni réseau) : aperçu fixe";
   };
   if (!models.length) { fallback(); return outer; }
   const start = () => {
@@ -1025,6 +1046,7 @@ async function renderDetail() {
     if (key.startsWith("o:")) d.replaceChildren(await objectView(key.slice(2)));
     else if (key.startsWith("g:")) d.replaceChildren(generatedView(S.generated.find(g => g.path === key.slice(2))));
     else if (key.startsWith("i:")) d.replaceChildren(importedView(S.imported.find(m => m.path === key.slice(2))));
+    else if (key.startsWith("s:")) d.replaceChildren(key === "s:" ? scoutOverview() : scoutView(S.scout.report?.landmarks.find(i => i.element === key.slice(2))));
     else d.replaceChildren(libraryView(S.library.objects.find(o => o.id === key.slice(2))));
   } catch (e) {
     d.replaceChildren(el("p", { class: "banner crit", text: "Lecture impossible : " + e.message }));
@@ -1098,6 +1120,9 @@ function welcome() {
         el("button", { type: "button", text: `${c} (${n})`, onclick: () => { setTab("library"); $("#filter").value = c === "Lieu inconnu" ? "" : c; S.filter = $("#filter").value; renderList(); } })))
         : el("p", { class: "muted", text: "Vide : un objet exporté s'y publie depuis sa fiche." }),
       el("p", { class: "muted", text: `${S.generated.length} modèle(s) générés par IA, ${S.imported.length} importé(s) de fichiers 3D.` })),
+    S.scout.report ? el("section", {}, el("h3", { text: "Repérage" }),
+      el("p", { class: "muted" }, `Le long de tes ${S.scout.report.routes.length} trajet(s), OpenStreetMap connaît ${scoutShown().filter(i => i.group === "monument").length} monument(s), statue(s) ou œuvre(s), dont ${scoutShown().filter(i => i.group === "monument" && !i.model).length} pas encore modélisé(s). `,
+        el("button", { type: "button", text: "Voir", onclick: () => { setTab("scout"); select("s:"); } }))) : null,
     S.history?.length ? el("section", {}, el("h3", { text: "Derniers calculs" }), el("ul", { class: "hist" }, S.history.map(h =>
       el("li", {}, el("span", { class: "st", text: h.status === "ok" ? "✓" : h.status === "running" ? "…" : "✗", title: h.status }),
         el("span", { class: "muted", text: t(h.finished || h.started) }), el("span", { text: h.label, style: "flex:1" }),
@@ -1437,27 +1462,71 @@ function buggyCard(b, exportRel, body, needHeight) {
   return card;
 }
 
+// Taille réelle d'un modèle généré : elle se donne, elle ne se mesure pas (chantrea-3d scale).
+function sizeText(g) {
+  const s = g.scale || {};
+  return !s.known ? "inconnue" : s.metres ? `${s.basis} = ${fmt(s.metres, 2)} m, donnée (pas mesurée)` : `${s.basis} (pas mesurée)`;
+}
+function sizeCard(g) {
+  const s = g.scale || {}, known = !!s.known;
+  const card = el("div", { class: "card" }, el("h3", { text: "Taille réelle" }),
+    el("p", { class: "recipe-note", text: known
+      ? "Le modèle est en mètres, à la taille donnée. Cette taille n'est pas mesurée, et la forme reste inventée par l'IA."
+      : "Un modèle généré sort sans unité, à peu près 1 de haut. Donner sa hauteur réelle, ou sa plus grande dimension, le met en mètres : la bibliothèque et la recette le reçoivent à cette taille. Quelques secondes." }));
+  if (!g.refinish) {
+    card.append(el("p", { class: "recipe-note", text: "Le maillage brut de ce modèle manque : sa taille ne peut pas être changée ici." }));
+    return card;
+  }
+  card.append(runForm([
+    el("label", {}, "Hauteur réelle", el("input", { type: "number", name: "height", step: "0.01", min: "0.01", max: "1000", placeholder: "m", value: s.basis === "hauteur au-dessus du sol" ? s.metres : null })),
+    el("label", {}, "ou plus grande dimension", el("input", { type: "number", name: "longest", step: "0.01", min: "0.01", max: "1000", placeholder: "m", value: s.basis === "plus grande dimension" ? s.metres : null }))],
+    { text: known ? "Changer la taille" : "Mettre à cette taille" },
+    f => {
+      const h = val(f, "height"), L = val(f, "longest");
+      if (!h && !L) return toast("Donner la hauteur réelle ou la plus grande dimension, en mètres.");
+      if (h && L) return toast("Une seule des deux : la hauteur, ou la plus grande dimension.");
+      launch({ kind: "scale", path: g.path, options: { height: h, longest: L } });
+    }));
+  const after = (g.buggy ? "La recette 3D Buggy est gardée si elle a déjà cette taille ; sinon elle est retirée et à refaire. " : "")
+    + (g.published ? "La bibliothèque garde l'ancienne taille jusqu'à « Republier »." : "");
+  if (after) card.append(el("p", { class: "recipe-note", text: after }));
+  return card;
+}
 function generatedView(g) {
   if (!g) return el("p", { class: "empty", text: "Modèle introuvable." });
   const models = [];
   if (g.files.game) models.push({ label: "Version jeu", url: dataUrl(g.files.game) });
   if (g.files.high) models.push({ label: "Complet", url: dataUrl(g.files.high) });
+  const known = !!g.scale?.known, v = g.variant_of, parent = v && S.generated.find(x => x.path === v.path);
+  const retouch = v && g.variant_source ? [blenderButton("Ouvrir la retouche gardée", { source_of: g.path })] : [];
   return el("div", {},
-    el("div", { class: "title-row" }, el("h2", { text: g.name }), el("span", { class: "pill gen", text: "généré par IA" }), el("code", { text: g.path })),
-    el("p", { class: "banner gen" }, el("b", { text: "Modèle généré par IA, non mesuré. " }), g.warning || ""),
+    el("div", { class: "title-row" }, el("h2", { text: g.name }), el("span", { class: "pill gen", text: "généré par IA" }),
+      v ? el("span", { class: "pill", text: "variante" }) : null, el("code", { text: g.path })),
+    el("p", { class: "banner gen" }, el("b", { text: "Modèle généré par IA, non mesuré. " }),
+      g.warning || ""),
     el("div", { class: "grid2" },
-      el("div", {}, viewerBlock(models, g.files.preview ? dataUrl(g.files.preview) : null, { unitNote: "échelle inconnue" })),
+      el("div", {}, viewerBlock(models, g.files.preview ? dataUrl(g.files.preview) : null,
+        { measured: known, unitNote: known ? null : "Échelle inconnue : donner la hauteur réelle dans « Taille réelle »." })),
       el("div", {},
-        el("div", { class: "card" }, el("h3", { text: "Génération" }), el("dl", { class: "kv" },
+        el("div", { class: "card" }, el("h3", { text: v ? "Variante d'un modèle généré" : "Génération" }), el("dl", { class: "kv" },
+          v ? el("dt", { text: "Variante de" }) : null,
+          v ? el("dd", {}, parent ? el("a", { href: "#", text: v.id, onclick: e => { e.preventDefault(); select("g:" + v.path); } }) : v.id,
+            v.note ? ` : ${v.note}` : "", ` (fichier ${v.source_name}, le ${v.made})`) : null,
           el("dt", { text: "Moteur" }), el("dd", { text: g.engine }),
           el("dt", { text: "Photos" }), el("dd", { text: `${g.photos}${g.azimuths?.length > 1 ? ` (angles ${g.azimuths.map(x => fmt(x, 0) + "°").join(", ")})` : ""}` }),
           el("dt", { text: "Durée" }), el("dd", { text: g.seconds ? `${fmt(g.seconds / 60, 1)} min` : "—" }),
+          el("dt", { text: "Taille" }), el("dd", { text: g.size ? `${fmt(g.size.x, 3)} × ${fmt(g.size.z, 3)} au sol, ${fmt(g.size.y, 3)} de haut (${known ? "m" : "unités"})` : "—" }),
+          el("dt", { text: "Échelle" }), el("dd", { text: sizeText(g) }),
           el("dt", { text: "Triangles" }), el("dd", { text: g.triangles ? `${fmt(g.triangles.high, 0)} (complet), ${fmt(g.triangles.game, 0)} (jeu)` : "—" }),
-          el("dt", { text: "Collision" }), el("dd", { text: collisionText(g.collision, false) }),
+          el("dt", { text: "Collision" }), el("dd", { text: collisionText(g.collision, known) }),
           el("dt", { text: "Créé" }), el("dd", { text: g.created || "—" }))),
-        blenderCard(g.files),
-        publishCard({ path: g.path }, g.published, g.name, "Le modèle entre dans la bibliothèque marqué « généré par IA, non mesuré », sans échelle."),
-        buggyCard(g.buggy, `${g.path}/export`, { path: g.path }, true),
+        sizeCard(g),
+        blenderCard(g.files, [...retouch, el("button", { type: "button", text: v ? "Reprendre avec un fichier retouché…" : "Garder une retouche comme variante…",
+          title: "Le fichier retouché et enregistré dans Blender reçoit son aperçu et sa version jeu, sous son propre nom", onclick: () => openVariant(g) })],
+          "Ouvre le modèle dans Blender, avec son interface, pour le regarder ou le retoucher : un socle ajouté, une pièce retirée. La retouche s'enregistre en .blend (Fichier › Enregistrer sous), puis se garde comme variante : elle reçoit son aperçu et sa version jeu, et le modèle de départ reste tel quel."),
+        publishCard({ path: g.path }, g.published, g.name, known ? "Le modèle entre dans la bibliothèque marqué « généré par IA, non mesuré », en mètres, à la taille donnée."
+          : "Le modèle entre dans la bibliothèque marqué « généré par IA, non mesuré », sans échelle."),
+        buggyCard(g.buggy, `${g.path}/export`, { path: g.path }, !known),
         placeCard(g.location, g.buggy, { path: g.path }, g.place, g.sent, g.photos),
         el("div", { class: "card" }, el("h3", { text: "Photos détourées données au moteur" }),
           el("div", { class: "inputs" }, g.inputs.map(p => el("img", { src: dataUrl(p), alt: "", loading: "lazy" })))))));
@@ -1487,6 +1556,84 @@ function libraryView(o) {
           o.files_url.high && o.files_url.game ? blenderButton("Complet et version jeu côte à côte", { paths: [o.files_url.high, o.files_url.game] }) : null))));
 }
 
+/* Repérage : ce qu'OpenStreetMap connaît le long des trajets (chantrea-3d scout). Lu dans un extrait gardé sur la
+   machine : la page ne demande rien à OpenStreetMap ; seul un lien cliqué ouvre sa carte. */
+const SCOUT_GROUPS = [["monument", "Monuments, statues, œuvres"], ["roundabout", "Ronds-points sans monument connu"], ["worship", "Lieux de culte"]];
+// Un rond-point dont le monument est déjà dans la liste n'est pas répété.
+function scoutShown() { return (S.scout.report?.landmarks || []).filter(i => !i.holds); }
+const km = m => fmt(m / 1000, 1);
+function scoutRun(within) { launch({ kind: "scout", options: { within } }); }
+
+function scoutOverview() {
+  const r = S.scout.report, c = S.scout.configured || {};
+  const ready = c.extract_found && c.routes > 0;
+  const running = S.job?.status === "running";
+  const within = el("input", { type: "number", min: 5, max: 500, step: 5, value: r?.within_m || c.within_m || 50, style: "width:5em", "aria-label": "Distance au tracé, en mètres" });
+  const again = el("div", { class: "buttons", style: "align-items:center" },
+    el("label", {}, "À moins de ", within, " m du tracé"),
+    el("button", { type: "button", class: r ? "" : "primary", disabled: !ready || running, text: r ? "Refaire le repérage" : "Faire le repérage",
+      onclick: () => scoutRun(within.value) }));
+  const missing = !c.extract ? "Aucun extrait OpenStreetMap n'est indiqué (osm.extract dans config/settings.yaml)."
+    : !c.extract_found ? `L'extrait OpenStreetMap ${c.extract} est introuvable.`
+    : !c.routes ? "Aucun trajet trouvé (scout.routes dans config/settings.yaml)." : null;
+  const head = el("div", {},
+    el("div", { class: "title-row" }, el("h2", { text: "Repérage le long des trajets" })),
+    el("p", { class: "recipe-note", text: "Ce qu'OpenStreetMap connaît près de tes trajets et qui pourrait se modéliser : monuments, statues, œuvres, fontaines, ronds-points, lieux de culte. La carte est lue dans un extrait gardé sur la machine : aucun trajet n'est envoyé nulle part." }),
+    missing ? el("p", { class: "banner warn", text: missing }) : null);
+  if (!r) return el("div", {}, head, el("div", { class: "card" }, el("h3", { text: "Pas encore de repérage" }),
+    el("p", { class: "recipe-note", text: ready ? `${c.routes} trajet(s) à croiser avec ${c.extract}. Quelques secondes.` : "Rien à croiser pour l'instant." }), again));
+  const shown = scoutShown();
+  const count = g => shown.filter(i => i.group === g).length;
+  const sure = shown.filter(i => i.model?.sure).length, maybe = shown.filter(i => i.model && !i.model.sure).length;
+  const total = r.routes.reduce((a, x) => a + x.length_m, 0);
+  return el("div", {}, head,
+    el("div", { class: "grid2" },
+      el("div", { class: "card" }, el("h3", { text: "Trouvé" }), el("dl", { class: "kv" },
+        ...SCOUT_GROUPS.flatMap(([g, t]) => [el("dt", { text: t }), el("dd", { text: String(count(g)) })]),
+        el("dt", { text: "Déjà modélisés" }), el("dd", { text: `${sure}${maybe ? ` sûrs, ${maybe} à vérifier` : ""}` }),
+        el("dt", { text: "Carte" }), el("dd", { text: `${r.extract?.file || "extrait"}, données du ${r.extract?.data_date ? r.extract.data_date.split("-").reverse().join("/") : "date inconnue"}` }),
+        el("dt", { text: "Fait le" }), el("dd", { text: r.made })),
+        again,
+        el("p", { class: "recipe-note", style: "margin-top:10px", text: "La liste dit ce qu'OpenStreetMap connaît, pas tout ce qui existe : bien des monuments du Cambodge n'y sont pas. Un rond-point sans monument connu mérite un coup d'œil. © OpenStreetMap contributors (ODbL)." })),
+      el("div", { class: "card" }, el("h3", { text: `Trajets (${r.routes.length}, ${km(total)} km)` }),
+        el("table", { class: "plain" }, el("thead", {}, el("tr", {}, el("th", { text: "Trajet" }), el("th", { text: "Longueur" }), el("th", { text: "Éléments" }))),
+          el("tbody", {}, r.routes.map(x => el("tr", {}, el("td", { class: "mono", text: x.name }), el("td", { text: `${km(x.length_m)} km` }), el("td", { text: String(x.found) }))))))));
+}
+
+function scoutView(i) {
+  if (!i) return el("p", { class: "empty", text: "Élément introuvable : le repérage a peut-être été refait." });
+  const [type, id] = i.element.split("/");
+  const names = Object.entries(i.names || {});
+  const ring = i.roundabout || (i.diameter_m ? { diameter_m: i.diameter_m } : null);
+  const m = i.model;
+  return el("div", {},
+    el("div", { class: "title-row" }, el("h2", { text: i.name || `${i.what[0].toUpperCase()}${i.what.slice(1)} sans nom` }), el("code", { text: i.element }),
+      el("span", { class: "pill", text: i.what }),
+      m ? el("span", { class: "pill " + (m.sure ? "ok" : "warn"), text: m.sure ? "déjà modélisé" : "peut-être déjà modélisé" }) : el("span", { class: "pill acc", text: "à photographier" })),
+    el("div", { class: "grid2" },
+      el("div", { class: "card" }, el("h3", { text: "Dans OpenStreetMap" }), el("dl", { class: "kv" },
+        el("dt", { text: "Sorte" }), el("dd", { text: i.what }),
+        ...names.flatMap(([k, v]) => [el("dt", { text: k === "name" ? "Nom" : `Nom (${k.slice(5)})` }), el("dd", { text: v })]),
+        !names.length ? el("dt", { text: "Nom" }) : null, !names.length ? el("dd", { class: "muted", text: "aucun" }) : null,
+        ring ? el("dt", { text: "Rond-point" }) : null,
+        ring ? el("dd", { text: i.roundabout ? `au centre d'un rond-point de ${fmt(ring.diameter_m, 0)} m de diamètre` : `${fmt(ring.diameter_m, 0)} m de diamètre` }) : null,
+        el("dt", { text: "Position" }), el("dd", {}, el("span", { class: "mono", text: `${i.lat}, ${i.lon}` }), " ",
+          el("a", { href: `https://www.openstreetmap.org/?mlat=${i.lat}&mlon=${i.lon}#map=19/${i.lat}/${i.lon}`, target: "_blank", rel: "noopener", text: "voir sur la carte" })),
+        el("dt", { text: "Fiche" }), el("dd", {}, el("a", { href: `https://www.openstreetmap.org/${type}/${id}`, target: "_blank", rel: "noopener", text: "ouvrir dans OpenStreetMap" }),
+          i.wikidata ? [" · ", el("a", { href: `https://www.wikidata.org/wiki/${encodeURIComponent(i.wikidata)}`, target: "_blank", rel: "noopener", text: "Wikidata" })] : null),
+        i.also ? el("dt", { text: "Aussi dessiné" }) : null, i.also ? el("dd", { class: "mono", text: i.also.join(", ") }) : null),
+        el("p", { class: "recipe-note", style: "margin-top:10px", text: "La position est celle d'OpenStreetMap (à 2 m près, d'ordinaire). Un lien cliqué ouvre le site d'OpenStreetMap ; sans clic, rien ne sort de la machine." })),
+      el("div", {},
+        el("div", { class: "card" }, el("h3", { text: i.routes.length > 1 ? `Sur ${i.routes.length} trajets` : "Sur un trajet" }),
+          el("table", { class: "plain" }, el("thead", {}, el("tr", {}, el("th", { text: "Trajet" }), el("th", { text: "Au plus près" }), el("th", { text: "Où" }), el("th", { text: "Passages" }))),
+            el("tbody", {}, i.routes.map(x => el("tr", {}, el("td", { class: "mono", text: x.route }),
+              el("td", { text: `${fmt(x.distance_m, 0)} m${x.side ? " à " + x.side : ""}` }), el("td", { text: `km ${km(x.at_m)}` }), el("td", { text: String(x.passes) })))))),
+        el("div", { class: "card" }, el("h3", { text: "Modèle" }),
+          m ? el("p", { class: "recipe-note", text: m.sure ? `Déjà dans la bibliothèque : « ${m.name} ».` : `Le modèle « ${m.name} » est à ${fmt(m.distance_m, 0)} m d'ici : c'est peut-être lui. À vérifier sur place ou sur ses photos.` })
+            : el("p", { class: "recipe-note", text: "Pas encore modélisé. Pour le faire : 20 à 40 photos en tournant autour, à hauteur d'yeux puis plus haut, sous un ciel couvert si possible ; puis « Nouvel objet… »." }),
+          m ? el("div", { class: "buttons" }, el("button", { type: "button", text: "Ouvrir dans la bibliothèque", onclick: () => { setTab("library"); select("l:" + m.id); } })) : null))));
+}
+
 /* Blender, bibliothèque, modèles importés */
 async function openBlender(body, btn) {
   try {
@@ -1498,10 +1645,10 @@ function blenderButton(label, body) {
   const b = el("button", { type: "button", text: label, "data-label": label, onclick: () => openBlender(body, b) });
   return b;
 }
-function blenderCard(files, extra = []) {
+function blenderCard(files, extra = [], note) {
   if (!files?.high) return null;
   return el("div", { class: "card" }, el("h3", { text: "Blender" }),
-    el("p", { class: "recipe-note", text: "Ouvre le modèle dans Blender, avec son interface, pour le regarder ou le retoucher. Une retouche s'enregistre en .blend (Fichier › Enregistrer sous), puis repasse par la chaîne avec « Ouvrir un fichier 3D… »." }),
+    el("p", { class: "recipe-note", text: note || "Ouvre le modèle dans Blender, avec son interface, pour le regarder ou le retoucher. Une retouche s'enregistre en .blend (Fichier › Enregistrer sous), puis repasse par la chaîne avec « Ouvrir un fichier 3D… »." }),
     el("div", { class: "buttons" }, blenderButton("Ouvrir dans Blender", { paths: [files.high] }),
       files.game ? blenderButton("Complet et version jeu côte à côte", { paths: [files.high, files.game] }) : null, ...extra));
 }
@@ -1584,13 +1731,19 @@ function placeCard(L, b, body, P, sent, sources) {
     L.pick === "osm" && L.osm.chosen === c.element ? el("b", { text: "retenue" })
       : el("button", { type: "button", text: "Prendre celle-ci", disabled: busy(), onclick: () => run({ pick: c.element }) })));
   if (L.osm && !L.osm.candidates?.length) src.append(el("li", { text: `OpenStreetMap : rien qui puisse être l'objet dans un rayon de ${fmt(L.osm.radius_m, 0)} m` }));
+  if (L.osm?.queried) src.append(el("li", { class: "muted", text: `OpenStreetMap cherché le ${L.osm.queried.slice(0, 10).split("-").reverse().join("/")} : ${L.osm.local ? L.osm.service + ", sans réseau" : "service Overpass, en ligne"}` }));
   if (src.children.length) card.append(src);
+  // Avec un extrait local (osm.extract), la recherche se fait sur place ; « en ligne » reste possible pour des données du jour.
+  const local = S.machine?.osm_extract;
   if (L.gps || has) card.append(el("div", { class: "buttons" }, el("button", { type: "button", disabled: busy(),
     text: L.osm ? "Chercher à nouveau dans OpenStreetMap" : "Recaler sur OpenStreetMap",
-    title: "Cherche autour de la position un rond-point, monument, statue, œuvre ou fontaine (requête au service public Overpass)",
+    title: "Cherche autour de la position un rond-point, monument, statue, œuvre ou fontaine " + (local ? `(dans l'extrait local ${local}, sans réseau)` : "(requête au service public Overpass)"),
     onclick: () => run({ osm: true }) }),
+    local ? el("button", { type: "button", disabled: busy(), text: "Chercher en ligne (Overpass)",
+      title: "Même recherche auprès du service public Overpass : données du jour, mais la position approchée de l'objet part dans la requête",
+      onclick: () => run({ osm: true, overpass: true }) }) : null,
     has ? el("button", { type: "button", disabled: busy(), text: P?.city ? "Chercher à nouveau la ville" : "Chercher la ville",
-      title: "Pays, province, ville, commune d'après les limites administratives d'OpenStreetMap (environ 40 s)", onclick: () => run({ place: true }) }) : null),
+      title: "Pays, province, ville, commune d'après les limites administratives d'OpenStreetMap " + (local ? "(extrait local, quelques secondes)" : "(environ 40 s)"), onclick: () => run({ place: true }) }) : null),
     el("p", { class: "recipe-note", text: "Le recalage donne aussi son nom à l'objet quand OpenStreetMap le connaît (le nom d'avant est gardé dans la fiche), et cherche la ville. À ne faire que pour un objet fixe : un véhicule prendrait le nom d'un monument voisin." }));
   card.append(runForm([
     el("label", {}, "Latitude", el("input", { type: "number", name: "lat", step: "any", min: "-90", max: "90", size: 10 })),
@@ -1719,6 +1872,8 @@ async function jobEnded(job) {
   if (job.kind === "generate" && job.status === "ok") { S.tab = "generated"; setTab("generated"); select("g:" + "workspace/generatif/" + job.target); }
   else if (job.kind === "import" && job.status === "ok" && job.target) { setTab("objects"); select("o:" + job.target); }
   else if (job.kind === "model" && job.status === "ok" && job.target) { setTab("imported"); select("i:" + job.target); }
+  else if (job.kind === "variant" && job.status === "ok" && job.target) { setTab("generated"); select("g:" + job.target); }
+  else if (job.kind === "scout" && job.status === "ok") { setTab("scout"); select("s:"); }
   else renderDetail();
   const next = S.onJobEnd; S.onJobEnd = null;
   if (next && job.status === "ok") next(job);
@@ -2115,20 +2270,48 @@ function updateModel(chosen) {
   const items = [...chosen.keys()];
   $("#model-chosen").textContent = items.length ? "Choisi : " + items[0] : "Cocher un fichier .blend, .glb, .gltf, .obj, .fbx, .ply, .stl ou .usd.";
   if (!$("#model-id").dataset.touched) $("#model-id").value = items.length ? slug(items[0].split("/").pop().replace(/\.[^.]+$/, "")) : "";
-  const id = $("#model-id").value;
+  const id = $("#model-id").value, v = S.variantFor;
+  if (v) {
+    const taken = S.generated.find(g => g.path === `workspace/generatif/${id}`);
+    const blocked = taken && !taken.variant_of;
+    $("#model-hint").textContent = blocked ? "Ce nom est celui d'un modèle généré : en choisir un autre." : taken ? "Cette variante existe : elle sera refaite avec ce fichier." : "";
+    $("#model-go").disabled = !items.length || !id || blocked;
+    return;
+  }
   $("#model-hint").textContent = S.imported.some(m => m.id === id) ? "Ce nom existe : le modèle importé sous ce nom sera remplacé." : "";
   $("#model-go").disabled = !items.length || !id;
 }
-$("#model-id").addEventListener("input", e => { e.target.dataset.touched = "1"; updateModel(modelBr.chosen); });
-$("#btn-model").onclick = async () => {
-  delete $("#model-id").dataset.touched; $("#model-name").value = ""; $("#model-height").value = ""; modelBr.reset();
+const MODEL_TEXT = { title: $("#model-title").textContent, intro: $("#model-intro").textContent, go: $("#model-go").textContent };
+// La même boîte sert à importer un fichier 3D (variant absent) ou à garder une retouche comme variante de `variant`.
+async function openModelDialog(variant) {
+  S.variantFor = variant || null;
+  const root = variant ? variant.variant_of ? S.generated.find(g => g.path === variant.variant_of.path) || variant : variant : null;
+  $("#model-title").textContent = variant ? `Garder une retouche comme variante de ${root.name}` : MODEL_TEXT.title;
+  $("#model-intro").textContent = variant ? "Le fichier retouché dans Blender (.blend, .glb…) est copié dans le dossier de la variante, puis reçoit son aperçu, sa version jeu et son contrôle par Godot. La variante garde l'origine du modèle de départ : moteur, photos, avertissement, position. Le modèle de départ et ton fichier ne sont pas modifiés." : MODEL_TEXT.intro;
+  $("#model-go").textContent = variant ? "Faire la variante" : MODEL_TEXT.go;
+  $("#model-real-wrap").classList.toggle("hidden", !!variant);
+  $("#model-note-wrap").classList.toggle("hidden", !variant);
+  $("#model-height-label").textContent = variant ? "Hauteur réelle (facultatif)" : "ou hauteur réelle";
+  delete $("#model-id").dataset.touched; $("#model-name").value = ""; $("#model-height").value = ""; $("#model-note").value = ""; modelBr.reset();
+  if (variant?.variant_of) {            // reprise d'une variante : même nom, même note
+    $("#model-id").value = variant.name; $("#model-id").dataset.touched = "1"; $("#model-note").value = variant.variant_of.note || "";
+  } else $("#model-id").value = "";
+  updateModel(modelBr.chosen);
   modelDlg.showModal();
   await modelBr.go(localStorage.getItem("chantrea.modellastdir") || "");
-};
+}
+const openVariant = g => openModelDialog(g);
+$("#model-id").addEventListener("input", e => { e.target.dataset.touched = "1"; updateModel(modelBr.chosen); });
+$("#btn-model").onclick = () => openModelDialog(null);
 modelDlg.addEventListener("close", () => {
   if (modelDlg.returnValue !== "go") return;
   const file = [...modelBr.chosen.keys()][0], id = slug($("#model-id").value);
   localStorage.setItem("chantrea.modellastdir", file.replace(/\/[^/]+$/, ""));
+  if (S.variantFor) {
+    const v = S.variantFor, parent = v.variant_of ? v.variant_of.path : v.path;
+    return launch({ kind: "variant", path: parent, file, id, options: { name: $("#model-name").value, note: $("#model-note").value,
+      height: $("#model-height").value, replace: S.generated.some(g => g.path === `workspace/generatif/${id}`) } });
+  }
   launch({ kind: "model", file, id, options: { name: $("#model-name").value, real_size: $("#model-real").checked,
     height: $("#model-height").value, replace: S.imported.some(m => m.id === id) } });
 });
@@ -2154,7 +2337,7 @@ $("#btn-stop").onclick = async () => {
   pollState();
   try { await refreshLists(); } catch (e) { $("#detail").replaceChildren(el("p", { class: "banner crit", text: e.message })); return; }
   const key = decodeURIComponent(location.hash.slice(1));
-  if (key) { setTab({ o: "objects", g: "generated", i: "imported", l: "library" }[key[0]] || "objects"); select(key); }
+  if (key) { setTab({ o: "objects", g: "generated", i: "imported", l: "library", s: "scout" }[key[0]] || "objects"); select(key); }
   else renderDetail();
 })();
 </script>

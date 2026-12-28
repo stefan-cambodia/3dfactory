@@ -4,6 +4,164 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-28, 12 h 04 à 12 h 45 — Statue avec socle, recalage sans réseau, three.js en local (étapes 12 quater et 13 ter)
+
+**Installations : une copie de three.js dans le projet (1,4 Mio, voir plus bas). `sudo` : non utilisé. Suppressions : mes dossiers d'essai et un fichier de cache que j'avais créé le matin.** Demande : « avec socle, ok pour les 3 propositions » (commit et push, copie locale de three.js, recalage sur l'extrait local).
+
+### Statue dorée de Kep : la version avec socle
+
+- Publiée dans la bibliothèque sous le nom « Statue dorée de Kep » (`statue-doree-kep-socle`) : 2,5 × 2,5 m au sol, 6,5 m de haut, en mètres, avec sa recette de 128 pièces, sa position (±2 m) et sa ville. Fichiers identiques à ceux de l'atelier, à l'octet.
+- **L'ancienne n'est pas supprimée** : elle reste dans la bibliothèque, renommée « Statue dorée de Kep (sans socle) », pour que les deux ne portent pas le même nom. La retirer serait une suppression : je ne la fais pas sans demande.
+- Envoyée à l'éditeur de circuits : `statue_doree_kep` **révision 4**, avec l'aperçu qui montre le socle, commitée et poussée sur le dépôt privé de la boîte de dépôt. La révision 3 n'avait pas été prise.
+- Galerie : la version avec socle y remplace l'autre (`"gallery": false` passé de l'une à l'autre dans leurs fiches d'atelier). Toujours 11 modèles.
+- Avant de rien changer, les cinq fiches touchées ont été copiées dans le dossier temporaire de la session.
+
+### Recalage sans réseau (étape 13 ter)
+
+- `chantrea-3d locate --osm` cherche maintenant l'objet dans l'extrait local d'OpenStreetMap quand il existe, avec les mêmes règles que par Overpass (rayon, ordre des candidats, choix d'office). Aucune requête : la position approchée de l'objet ne part plus nulle part.
+- La ville vient elle aussi de l'extrait : ses limites administratives sont lues (relations, lignes, points), puis une règle pair-impair dit dans quelles limites tombe la position. 5 s la première fois pour une position, au lieu de 40 s par Overpass ; résultat gardé par carré d'environ 100 m.
+- Overpass reste : `--overpass` (bouton « Chercher en ligne (Overpass) » dans l'interface) pour des données du jour ; et d'office quand il n'y a pas d'extrait, ou que la position sort de son emprise (lue dans l'en-tête du fichier).
+- La fiche dit où la recherche a été faite (« extrait local …, données du … » ou « service Overpass, en ligne »), et l'interface l'affiche.
+
+Vérifications sur les données réelles, sans rien y écrire :
+
+| Contrôle | Résultat |
+|---|---|
+| Six recalages déjà faits par Overpass, refaits dans l'extrait | mêmes candidats, mêmes distances, même choix d'office, six fois sur six |
+| Ville des huit modèles de la bibliothèque | pays, province, ville et commune identiques pour sept ; le huitième (coquillage) gagne sa ville et sa commune, qu'Overpass n'avait pas rendues |
+| Limites incomplètes dans l'extrait | 138 sur 484, coupées par le bord de l'extrait : écartées. Au niveau des provinces, ce sont toutes celles de pays voisins ; les 25 du Cambodge sont complètes |
+| `locate --osm` de bout en bout, sur une copie de la statue | même position, même élément, même ville, nom gardé ; 12 s |
+
+Écart attendu : Overpass rend aujourd'hui des noms chinois ajoutés à OpenStreetMap depuis le 12 novembre ; l'extrait ne les a pas.
+
+### Vue 3D sans réseau (étape 12 quater)
+
+- **Téléchargé, à ton accord** : l'archive `three-0.170.0.tgz` du registre npm (6,8 Mio), la version que la page nommait déjà. Empreinte SHA-512 vérifiée contre celle que le registre annonce, figée dans `tools/fetch_three.py`. L'archive n'est pas gardée ; quatre fichiers en sont tirés, plus la licence (MIT), dans `third_party/three/` : 1,4 Mio, hors du dépôt comme le reste de `third_party/`.
+- Le serveur de l'interface sert ces fichiers et réécrit la carte d'import de la page quand la copie est là, à la bonne version ; l'en-tête de sécurité n'autorise alors plus le CDN. Sans copie, rien ne change.
+- Contrôle dans Chrome sans fenêtre, sur les vraies données en lecture : la statue avec socle s'affiche en 3D, quatre fichiers demandés à la copie locale, **aucune demande hors de la machine**, aucune erreur.
+
+### Réglages propres à la machine
+
+Le matin, `config/settings.yaml` avait reçu les chemins de l'extrait et des trajets, qui sont dans d'autres projets. Le dépôt étant public, ils sont passés dans `config/settings.local.yaml`, ignoré par git ; `processing/settings.py` le fusionne avec les réglages partagés. Un modèle (`settings.local.example.yaml`) et un test gardent le fichier public sans chemin vers un autre projet. La suite passe avec et sans ce fichier local.
+
+### Fichiers et tests
+
+Nouveaux : `tools/fetch_three.py`, `tests/test_settings.py`, `config/settings.local.example.yaml`. Modifiés : `processing/osm_extract.py` (emprise, limites administratives, ville), `processing/osm_snap.py`, `processing/settings.py`, `tools/chantrea_3d.py`, `gui/server.py`, `gui/index.html`, `config/settings.yaml`, `.gitignore`, `tests/test_route_scout.py`, `tests/test_gui.py`, `README.md`. **147 tests réussis, 1 sauté.**
+
+### Effets de bord
+
+- Sur KODAK : bibliothèque (une entrée ajoutée, une renommée, catalogue), boîte de dépôt (révision 4), deux fiches d'atelier (drapeau de galerie), galerie refaite, rapport de repérage refait, cache `cache/osm/` (extrait relu avec son emprise ; l'ancien fichier du matin retiré).
+- Requêtes sortantes : deux au registre npm (la fiche de la version, puis l'archive), sans rien qui identifie la machine ; le push de la boîte de dépôt vers son dépôt privé. Aucune à OpenStreetMap.
+- Deux serveurs d'essai (port 8799) lancés et arrêtés ; deux dossiers d'essai sur KODAK créés et retirés.
+
+---
+
+## 2026-12-28, 8 h 57 à 11 h 45 — Repérage des monuments le long des trajets (étape 13 bis)
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : mon dossier d'essai seulement. Requêtes à OpenStreetMap : aucune.** Demande : « continue », sans réponse aux trois questions du matin (statue, commit, three.js) : je n'y ai donc pas touché, et j'ai pris l'étape suivante de la feuille de route qui ne dépend pas de toi.
+
+### Ce qui est nouveau
+
+- **`chantrea-3d scout`** : croise des trajets avec OpenStreetMap et liste ce qui se trouve à moins de 50 m du tracé et qui pourrait se modéliser : monuments, statues, œuvres, fontaines, ronds-points, lieux de culte. Pour chacun : distance au tracé, côté, endroit du trajet, nombre de passages, et le modèle de la bibliothèque s'il existe déjà.
+- **Sans réseau.** Envoyer un trajet entier à Overpass aurait fait sortir tes balades de la machine. Un extrait du Cambodge (Geofabrik, 41 Mio, données du 12 novembre 2026) était déjà sur le disque, téléchargé par un autre projet : il est lu sur place. Aucun outil pour ce format n'était installé ; j'ai écrit un lecteur (`processing/osm_extract.py`, bibliothèque standard et numpy) plutôt que d'en installer un.
+- **Onglet « Repérage » dans l'interface** : vue d'ensemble (trajets, comptes, bouton « Refaire le repérage »), une fiche par élément (noms, rond-point, trajets qui y passent, lien vers la carte, modèle déjà fait), et une ligne sur l'accueil.
+
+Fichiers : `processing/osm_extract.py`, `processing/route_scout.py`, `tests/test_route_scout.py` (nouveaux) ; `tools/chantrea_3d.py`, `config/settings.yaml` (`osm.extract`, bloc `scout`), `gui/server.py`, `gui/index.html`, `tests/test_gui.py`, `README.md`.
+
+### Vérifications
+
+- **Le lecteur contre Overpass** : les 7 éléments déjà reçus d'Overpass (réponses gardées dans `cache/osm/` depuis les recalages) sont retrouvés dans l'extrait, à la même place (écart 0,0 m) et avec les mêmes étiquettes. Le monument du rond-point de Kampot y est, sous son nom.
+- **Tout le Cambodge en 6,1 s** : 4 493 éléments des sortes cherchées (dont 3 411 lieux de culte, 389 ronds-points, 313 monuments, 223 œuvres), aucune ligne incomplète. Les fois suivantes, le résultat vient du cache (1 s).
+- **Tests** : extrait `.osm.pbf` inventé et écrit par le test lui-même (points groupés, point seul, lignes, deux précisions, point manquant, compression non lue), trajets dans les quatre formats, distances et côtés calculés à la main, deux passages, fusion de plusieurs trajets, modèle sûr ou « peut-être », doublon, commande, interface. Aucune position réelle. **139 réussis, 1 sauté** (127 ce matin).
+- **Interface**, sur une copie d'essai (`cache/_essai_reperage/` sur KODAK, port 8799, Chrome sans fenêtre) : onglet, vue d'ensemble, fiche, bouton vers la bibliothèque, recherche, repérage relancé à 30 m depuis la page (1 s). Défaut trouvé et corrigé : le cinquième onglet débordait de la colonne et ne se cliquait pas ; les onglets passent sur deux rangs. Les lignes du repérage n'ont plus de case d'image vide, et un titre trop long se coupe.
+
+### Résultat sur tes trajets
+
+Sept trajets, 124,5 km : six balades filmées (trajets du projet de vidéos, lus seulement) et la boucle de Kep.
+
+| Famille | Trouvés | Déjà modélisés |
+|---|---|---|
+| Monuments, statues, œuvres, fontaines | 19 | 4 sûrs, 1 à vérifier |
+| Ronds-points sans monument connu | 1 | 0 |
+| Lieux de culte | 6 | 0 |
+
+- Les quatre modèles reconnus : rond-point de Kampot, statue dorée, dauphins et Garuda de Kep. Pour ces deux derniers, le modèle est recalé sur le centre du rond-point et OpenStreetMap a un monument au même endroit : il est compté comme déjà fait.
+- « À vérifier » : le monument sans nom à 16 m du coquillage, la question déjà ouverte.
+- Le calmar n'apparaît pas : il n'est pas dans OpenStreetMap. C'est la limite de la liste, écrite dans l'interface.
+- Restent **14 monuments, statues ou œuvres pas encore modélisés**, dont quatre au centre d'un rond-point. La liste, avec les positions, est dans l'onglet « Repérage » et dans `workspace/reperage/reperage.json` ; elle n'est pas recopiée ici, le dépôt étant public.
+- Un des éléments étiquetés « œuvre d'art » est en fait une boutique : erreur d'étiquette dans OpenStreetMap, laissée telle quelle.
+
+### Effets de bord
+
+- Lu, jamais écrit : l'extrait OpenStreetMap d'un autre projet, les trajets du projet de vidéos, `library/index.json`.
+- Écrit sur KODAK : `workspace/reperage/reperage.json` (le rapport) et `cache/osm/extrait-….json` (ce que le lecteur a tiré de l'extrait, 1,9 Mio).
+- `config/settings.yaml` nomme maintenant deux dossiers d'autres projets (l'extrait et les trajets). Ils seraient visibles au prochain envoi sur le dépôt public : à regarder avant de pousser.
+- Dossier d'essai (9,5 Mio) et serveur d'essai : créés par moi, retirés et arrêté.
+- Pendant le contrôle, la page a demandé la bibliothèque 3D à jsDelivr, comme à chaque ouverture d'un modèle.
+- Batterie : 58 % à 8 h 57, 46 % à 9 h 23 ; la machine s'est mise en veille pendant l'essai de l'interface et s'est rechargée (98 % à 11 h 26).
+
+### Pas fait
+
+- Le recalage d'un objet (`locate --osm`) interroge toujours Overpass. Il pourrait lire le même extrait, sans réseau et sans panne 502 ; les données dateraient alors de l'extrait. À décider.
+- Rien de commité ni de poussé. Les trois questions du matin restent ouvertes.
+
+---
+
+## 2026-12-28, 7 h 17 à 8 h 05 — Taille réelle et variantes des modèles générés (étapes 12 bis et 12 ter)
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : mon dossier d'essai seulement.** Demande : « continue ».
+
+Une première session a écrit le code et ses tests entre 7 h 17 et 7 h 20, puis s'est coupée avant de rien noter ici ; elle n'avait rien touché sur KODAK. Reprise à 7 h 39 : essais sur de vrais modèles, interface, application, cette entrée.
+
+### Ce qui est nouveau
+
+- **`chantrea-3d scale <modèle généré> --height <m>`** (ou `--longest`) : la finition est refaite à la taille donnée, en une dizaine de secondes, à partir du maillage brut. La fiche dit que la dimension est donnée et non mesurée (`scale.given`), le modèle reste « non mesuré ». La bibliothèque le reçoit alors en mètres, avec sa hauteur au-dessus du sol ; avant, seule la recette 3D Buggy connaissait la taille, et la bibliothèque gardait un calmar de 33 cm.
+- **`chantrea-3d variant <modèle généré> <fichier retouché>`** : un fichier retouché dans Blender (socle ajouté, pièce retirée) devient un modèle à part dans `generatif/<nom>/`, avec son aperçu, sa version jeu, son enveloppe de collision et son contrôle par Godot. Il garde l'origine du modèle de départ (moteur, photos, avertissement, position) et le nomme dans `variant_of`. La retouche est copiée dans `source/`.
+- **Recette gardée quand elle vaut encore** : après un simple changement de taille, la recette 3D Buggy reste si elle avait déjà cette taille à 5 % près ; sinon elle est retirée avec son dossier. Une fois la taille donnée, `recipe` ne demande plus `--height`.
+- **Interface** : sur chaque modèle généré, une fiche « Taille réelle » et un bouton « Garder une retouche comme variante… » (la boîte « Ouvrir un fichier 3D » sert aux deux usages) ; une variante dit de quel modèle elle vient, et sa retouche gardée s'ouvre dans Blender.
+- Dans les deux commandes, la finition est faite dans `export.part/`, contrôlée par Godot, puis mise en place : un échec laisse l'export tel qu'il était.
+
+Fichiers : `processing/generated_model.py` et `tests/test_generated_model.py` (nouveaux) ; `exporters/buggy.py`, `exporters/library.py`, `tools/chantrea_3d.py`, `gui/server.py`, `gui/index.html`, `tools/build_gallery.py`, `tests/test_gui.py`, `README.md`.
+
+### Essais avant de toucher aux vrais modèles
+
+Trois modèles (statue dorée, sa variante avec socle faite à la main le 16 décembre, calmar) et leurs fiches de bibliothèque ont été copiés dans `cache/_essai_variantes/` sur KODAK, dates des fichiers gardées. Le dossier temporaire de la session ne convenait pas : il est en mémoire vive, avec 3 Gio libres, et le garde-fou des commandes en exige 20. L'essai sur KODAK a aussi l'avantage de se faire sur exFAT, comme le vrai travail.
+
+- `scale`, `variant` puis `publish` y ont donné les tailles attendues, noms gardés, recettes gardées.
+- L'interface a été lancée sur ces copies (port 8799) et pilotée par Chrome sans fenêtre : fiches, boîte de dialogue, saisies refusées (aucune dimension, ou les deux), puis une vraie mise à la taille lancée depuis la page.
+- Le serveur d'essai a été arrêté et le dossier d'essai retiré (228 Mio).
+
+### Défauts trouvés en chemin, corrigés et testés
+
+1. **Un modèle seulement remis à l'échelle passait pour « modifié depuis l'envoi ».** L'aperçu était recalculé : 46 pixels sur 262 144 différaient, de 5 niveaux au plus, et l'envoi à l'éditeur compare les images à l'octet. Un changement de taille garde maintenant l'aperçu existant, tant que le maillage d'origine n'a pas changé.
+2. Une variante sans nom recevait son identifiant pour nom, ce qui aurait masqué le nom de la bibliothèque à la publication. Elle n'en porte plus.
+3. L'avertissement de la fiche disait encore « Échelle inconnue. » après une taille donnée : il dit « Taille donnée, pas mesurée. ».
+4. La galerie ne lisait pas la taille d'un modèle généré : la fiche la porte maintenant (`size`, `unit`, `height_above_ground`), et la galerie précise « taille donnée, pas mesurée ».
+
+### Sur les vrais modèles
+
+Hauteurs reprises de celles données aux recettes le 16 décembre.
+
+| Modèle | Taille donnée | Résultat | Recette | Bibliothèque |
+|---|---|---|---|---|
+| `statue-doree-kep-v2` | 4 m de haut | 1,75 × 1,22 m au sol | gardée | republiée, en mètres |
+| `calmar-kep` | 2,68 m de haut | 8,00 × 4,70 m au sol | gardée | republié, en mètres |
+| `statue-doree-kep-socle` (variante) | 6,5 m de haut | 2,50 × 2,50 m au sol | gardée | pas publiée |
+
+- Statue et calmar gardent leur nom, leur ville, leur position et leur recette dans la bibliothèque. Leurs aperçus, recalculés avant la correction n° 1, ont été remis à l'identique depuis la copie envoyée à l'éditeur : le calmar est de nouveau « inchangé depuis l'envoi » (révision 2).
+- **Variante avec socle** : faite en place sur le dossier du 16 décembre. Le GLB retouché à la main est gardé dans `source/retouche.glb` (15 Mio). Elle a maintenant **son aperçu, qui montre le socle**, et une version jeu de 5 000 triangles, qu'elle n'avait pas. Son GLB complet passe de 15 à 5 Mio : mêmes 143 766 triangles, mais les sommets sont partagés entre faces voisines (97 000 au lieu de 431 000), comme pour tout fichier importé ; la texture est réencodée en JPEG.
+- Elle n'est **ni publiée ni renvoyée** : le choix entre la statue avec et sans socle reste à faire. L'interface la dit, à raison, « modifiée depuis l'envoi » : l'aperçu parti en révision 3 était celui de la statue sans socle. Elle reste hors de la galerie (`"gallery": false`, note mise à jour).
+- Fiches d'avant (trois de travail, deux de bibliothèque, le catalogue) copiées dans le dossier temporaire de la session.
+- Galerie refaite et page « Modèles Chantrea » mise à jour : statue et calmar y ont leur taille.
+
+### Constat hors du sujet
+
+Le CDN jsDelivr répond 403 depuis cette connexion ce matin (unpkg répond 200). La vue 3D de l'interface, qui y charge three.js, montre donc l'aperçu fixe. Rien n'a été changé là-dessus.
+
+**127 tests réussis, 1 sauté** (118 le 26 décembre). Batterie : 97 % à 7 h 39, 89 % à 7 h 58. Rien de commité ni de poussé.
+
+---
+
 ## 2026-12-26, 16 h 53 — Travail du jour commité et poussé sur GitHub
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : aucune.** Demande : « oui, commite et pousse ».

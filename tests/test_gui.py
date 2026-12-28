@@ -1,5 +1,6 @@
 """Interface graphique : jeton, chemins permis, traduction des demandes en commandes, calculs et arrêt."""
 import json
+import re
 import sys
 import threading
 import time
@@ -186,6 +187,162 @@ def test_model_import_publish_and_blender_requests(data, monkeypatch):
     assert server.mount_data_disk(cfg)["mounted"] is True                           # déjà là : rien à faire
 
 
+def test_size_and_variant_requests_for_a_generated_model(data, monkeypatch):
+    cfg = server.settings.load()
+    gen = cfg["paths"]["workspace"] / "generatif" / "statue"
+    (gen / "export").mkdir(parents=True)
+    (gen / "raw").mkdir()
+    (gen / "raw" / "mesh.obj").write_text("v 0 0 0\n")
+    (gen / "export" / "model_high.glb").write_bytes(b"glb")
+    (gen / "export" / "mesh_stats.json").write_text(json.dumps({"bbox_size": [1.75, 1.22, 4.0]}))
+    (gen / "metadata.json").write_text(json.dumps({"method": "génératif", "engine": "TRELLIS.2", "source_photos": ["a.jpg"],
+                                                   "scale": {"known": True, "given": True, "metres": 4.0,
+                                                             "basis": "hauteur au-dessus du sol"}}))
+    (data / "sources" / "socle.blend").write_bytes(b"BLENDER")
+    (data / "sources" / "notes.txt").write_text("x")
+    kind, label, target, argv = server.build_job(cfg, {"kind": "scale", "path": "workspace/generatif/statue",
+                                                       "options": {"height": "4"}})
+    assert (kind, target) == ("scale", "workspace/generatif/statue")
+    assert argv[-4:] == ["scale", "workspace/generatif/statue", "--height", "4.0"]
+    _, _, _, argv = server.build_job(cfg, {"kind": "scale", "path": "workspace/generatif/statue", "options": {"longest": "8"}})
+    assert argv[-2:] == ["--longest", "8.0"]
+    kind, label, target, argv = server.build_job(cfg, {
+        "kind": "variant", "path": "workspace/generatif/statue", "file": str(data / "sources" / "socle.blend"),
+        "id": "Statue Socle", "options": {"height": "6.5", "note": "socle ajouté", "replace": True}})
+    assert target == "workspace/generatif/statue-socle" and "statue-socle" in label
+    assert argv[-10:] == ["variant", "workspace/generatif/statue", str(data / "sources" / "socle.blend"), "--id",
+                          "statue-socle", "--replace", "--height", "6.5", "--note", "socle ajouté"]
+    for bad in ({"kind": "scale", "path": "workspace/obj1"}, {"kind": "scale", "path": "../../etc"},
+                {"kind": "scale", "path": "workspace/generatif/statue", "options": {"height": "-2"}},
+                {"kind": "variant", "path": "workspace/generatif/statue", "file": str(data / "sources" / "notes.txt")},
+                {"kind": "variant", "path": "workspace/generatif/statue", "file": "/etc/passwd"},
+                {"kind": "variant", "path": "workspace/generatif/absent", "file": str(data / "sources" / "socle.blend")}):
+        with pytest.raises(ValueError):
+            server.build_job(cfg, bad)
+    # La liste dit la taille (Y vers le haut), l'échelle donnée, et si la finition peut être refaite.
+    g = server.generated_models(cfg)[0]
+    assert g["size"] == {"x": 1.75, "y": 4.0, "z": 1.22} and g["scale"]["metres"] == 4.0
+    assert g["refinish"] is True and g["variant_of"] is None and g["variant_source"] is False
+    # Une variante : son origine est dite, et sa retouche gardée s'ouvre dans Blender.
+    var = cfg["paths"]["workspace"] / "generatif" / "statue-socle"
+    (var / "export").mkdir(parents=True)
+    (var / "source").mkdir()
+    (var / "source" / "retouche.blend").write_bytes(b"BLENDER")
+    (var / "export" / "model_high.glb").write_bytes(b"glb")
+    (var / "metadata.json").write_text(json.dumps({
+        "method": "génératif", "created": "2099-01-01 00:00:00", "raw_mesh": "conversion/model.obj",
+        "variant_of": {"id": "statue", "path": "workspace/generatif/statue", "note": "socle ajouté",
+                       "source_file": "source/retouche.blend", "source_name": "socle.blend", "made": "2099-01-01"}}))
+    v = server.generated_models(cfg)[0]
+    assert v["name"] == "statue-socle" and v["variant_of"]["id"] == "statue" and v["variant_source"] is True
+    assert v["refinish"] is False and "source_file" not in v["variant_of"]
+    started = []
+    monkeypatch.setattr(server.subprocess, "Popen", lambda argv, **kw: started.append(argv) or type("P", (), {"pid": 1})())
+    monkeypatch.setattr("shutil.which", lambda name: "/usr/bin/" + name)
+    server.open_in_blender(cfg, {"source_of": "workspace/generatif/statue-socle"})
+    assert started[-1][1:] == [str(var / "source" / "retouche.blend")]
+    meta = json.loads((var / "metadata.json").read_text())
+    meta["variant_of"]["source_file"] = "../statue/raw/mesh.obj"                       # hors du dossier de la variante
+    (var / "metadata.json").write_text(json.dumps(meta))
+    for bad in ({"source_of": "workspace/generatif/statue-socle"}, {"source_of": "workspace/generatif/statue"}):
+        with pytest.raises(ValueError):
+            server.open_in_blender(cfg, bad)
+
+
+def test_local_three_js_is_served_and_the_page_stops_asking_the_cdn(running, tmp_path, monkeypatch):
+    app, base = running
+    vendor = tmp_path / "three"
+    monkeypatch.setattr(server, "VENDOR_THREE", vendor)
+    wanted = re.search(r"three@([0-9.]+)/build/three.module.js", server.PAGE.read_text(encoding="utf-8")).group(1)
+    # Sans copie locale : la page nomme le CDN, et l'en-tête l'autorise.
+    html, local = server.page_html()
+    assert not local and f"https://cdn.jsdelivr.net/npm/three@{wanted}/build/three.module.js" in html
+    assert _get(f"{base}/vendor/three/build/three.module.js")[0] == 404
+
+    (vendor / "build").mkdir(parents=True)
+    (vendor / "examples" / "jsm" / "loaders").mkdir(parents=True)
+    (vendor / "build" / "three.module.js").write_text("export const REVISION = 'essai';")
+    (vendor / "examples" / "jsm" / "loaders" / "GLTFLoader.js").write_text("export class GLTFLoader {}")
+    (vendor / "LICENSE").write_text("MIT")
+    (vendor / "VERSION").write_text("0.1.0\n")
+    assert not server.page_html()[1]                                      # une autre version que celle de la page : le CDN reste
+    (vendor / "VERSION").write_text(wanted + "\nnpm three\n")
+    html, local = server.page_html()
+    assert local and "cdn.jsdelivr.net" not in html
+    assert '"three": "/vendor/three/build/three.module.js"' in html and '"three/addons/": "/vendor/three/examples/jsm/"' in html
+
+    with urllib.request.urlopen(urllib.request.Request(f"{base}/?t={app.token}")) as r:
+        assert "cdn.jsdelivr.net" not in r.headers["Content-Security-Policy"] and b"/vendor/three/build/" in r.read()
+    with urllib.request.urlopen(f"{base}/vendor/three/examples/jsm/loaders/GLTFLoader.js") as r:      # sans jeton : code public
+        assert r.headers["Content-Type"].startswith("text/javascript") and b"GLTFLoader" in r.read()
+    assert _get(f"{base}/vendor/three/build/three.module.js", host="exemple.com")[0] == 404
+    assert _get(f"{base}/vendor/three/LICENSE")[0] == 404                 # rien d'autre que des .js
+    assert _get(f"{base}/vendor/three/..%2F..%2Fgui%2Fserver.py")[0] == 404
+    assert _get(f"{base}/vendor/three/../index.html")[0] in (403, 404)
+
+
+def test_three_js_archive_is_checked_and_only_needed_files_are_kept(tmp_path):
+    import base64
+    import hashlib
+    import io
+    import tarfile
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import fetch_three
+
+    files = {"package/build/three.module.js": b"export const A = 1;",
+             "package/examples/jsm/loaders/GLTFLoader.js": b"import { A } from 'three';\nimport { u } from '../utils/BufferGeometryUtils.js';",
+             "package/examples/jsm/utils/BufferGeometryUtils.js": b"import { A } from 'three'; export const u = 1;",
+             "package/examples/jsm/controls/OrbitControls.js": b"import { A } from 'three';",
+             "package/examples/jsm/loaders/Other.js": b"export const unused = 1;",
+             "package/LICENSE": b"MIT"}
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w:gz") as tar:
+        for name, content in files.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            tar.addfile(info, io.BytesIO(content))
+    data = raw.getvalue()
+    good = base64.b64encode(hashlib.sha512(data).digest()).decode()
+    dest = tmp_path / "three"
+    with pytest.raises(ValueError, match="SHA-512"):
+        fetch_three.install(data, dest, sha512="faux")
+    assert not dest.exists()                                               # empreinte fausse : rien n'est écrit
+    sums = fetch_three.install(data, dest, sha512=good, version="9.9.9")
+    assert sorted(sums) == ["build/three.module.js", "examples/jsm/controls/OrbitControls.js",
+                            "examples/jsm/loaders/GLTFLoader.js", "examples/jsm/utils/BufferGeometryUtils.js"]
+    assert not (dest / "examples/jsm/loaders/Other.js").exists() and (dest / "LICENSE").read_bytes() == b"MIT"
+    assert (dest / "VERSION").read_text().split()[0] == "9.9.9"
+    assert sums["build/three.module.js"] == hashlib.sha256(b"export const A = 1;").hexdigest()
+
+
+def test_scouting_report_and_request(data, running):
+    cfg = server.settings.load()
+    kind, label, target, argv = server.build_job(cfg, {"kind": "scout", "options": {"within": "30"}})
+    assert (kind, target) == ("scout", None) and argv[-3:] == ["scout", "--within", "30"]
+    assert server.build_job(cfg, {"kind": "scout"})[3][-1] == "scout"
+    with pytest.raises(ValueError):
+        server.build_job(cfg, {"kind": "scout", "options": {"within": "5000"}})
+
+    cfg["osm"]["extract"] = str(data / "absent.osm.pbf")
+    cfg["scout"] = {"routes": ["{data_root}/workspace/*/trace.geojson"], "within_m": 40}
+    assert server.scout_report(cfg) == {"report": None, "configured": {
+        "extract": "absent.osm.pbf", "extract_found": False, "routes": 0, "within_m": 40}}
+    (data / "workspace" / "boucle").mkdir()
+    (data / "workspace" / "boucle" / "trace.geojson").write_text("{}")
+    (data / "workspace" / "reperage").mkdir()
+    (data / "workspace" / "reperage" / "reperage.json").write_text(json.dumps({
+        "made": "2026-12-28 09:00:00", "within_m": 40, "landmarks": [],
+        "routes": [{"name": "boucle", "file": "/un/chemin/trace.geojson", "length_m": 10.0, "found": 0}]}))
+    out = server.scout_report(cfg)
+    assert out["configured"]["routes"] == 1
+    assert out["report"]["routes"] == [{"name": "boucle", "length_m": 10.0, "found": 0}]      # sans le chemin du trajet
+
+    app, base = running
+    status, body = _get(f"{base}/api/scout", app.token)
+    assert status == 200 and json.loads(body)["report"]["within_m"] == 40
+    assert _get(f"{base}/api/scout")[0] == 403
+
+
 def test_locate_and_send_requests(data):
     cfg = server.settings.load()
     _, _, target, argv = server.build_job(cfg, {"kind": "locate", "id": "obj1",
@@ -200,6 +357,8 @@ def test_locate_and_send_requests(data):
     model = cfg["paths"]["workspace"] / "generatif" / "statue" / "export"
     model.mkdir(parents=True)
     (model / "model_high.glb").write_bytes(b"glb")
+    _, _, _, argv = server.build_job(cfg, {"kind": "locate", "id": "obj1", "options": {"osm": True, "overpass": True}})
+    assert argv[-4:] == ["locate", "obj1", "--osm", "--overpass"]        # bouton « Chercher en ligne (Overpass) »
     _, _, _, argv = server.build_job(cfg, {"kind": "locate", "path": "workspace/generatif/statue", "options": {}})
     assert argv[-2:] == ["locate", "workspace/generatif/statue"]      # bouton « Lire la position dans les photos sources »
     for bad in ({"kind": "locate", "id": "obj1", "options": {"pick": "node/1; rm"}},

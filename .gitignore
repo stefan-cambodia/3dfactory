@@ -8,6 +8,8 @@ tools/godot_probe/.godot/
 .venv-gen/
 # Code et binaires tiers, récupérés à des commits figés (voir README, section « Composants tiers »)
 third_party/
+# Réglages propres à une machine (chemins vers d'autres dossiers) : voir config/settings.local.example.yaml
+config/settings.local.yaml
 # Sorties et essais : sur le disque de données, jamais dans le dépôt
 *.glb
 *.ckpt

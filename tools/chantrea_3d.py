@@ -13,6 +13,7 @@
     chantrea-3d model <fichier.blend|.glb|.obj|.fbx…>         modèle déjà fait : finition, contrôle Godot
     chantrea-3d locate <id ou dossier> [--osm] [--pick …]      position sur la Terre (GPS, OpenStreetMap, saisie)
     chantrea-3d send <id ou dossier>                           recette et position vers l'éditeur de circuits
+    chantrea-3d scout [trajet…] [--within 50]                  ce qu'OpenStreetMap connaît le long des trajets (sans réseau)
     chantrea-3d run <dossier> [--id …] [--height …]             import, analyse, reconstruction, finition, export
     chantrea-3d status [<id>]                                   où en est chaque objet
     chantrea-3d doctor                                          état des outils et de la machine
@@ -497,10 +498,35 @@ def cmd_publish(cfg: dict, a) -> int:
 
 
 # ---------------------------------------------------------------------------------------------- locate, send
+def _local_osm(cfg: dict, a, lat: float, lon: float) -> tuple[Path, dict] | None:
+    """L'extrait local d'OpenStreetMap et ce qu'on en a tiré, s'il peut servir pour cette position.
+
+    None : pas d'extrait indiqué ou trouvé, `--overpass` demandé, ou position hors de l'emprise de l'extrait.
+    """
+    from processing import osm_extract
+
+    extract = (cfg.get("osm") or {}).get("extract")
+    if not extract or getattr(a, "overpass", False):
+        return None
+    path = Path(os.path.expanduser(str(extract)))
+    if not path.is_file():
+        print(f"attention : extrait OpenStreetMap introuvable ({path.name}) : recherche en ligne")
+        return None
+    try:
+        data = osm_extract.landmarks(path, cfg["paths"]["cache"] / "osm")
+    except (OSError, ValueError) as exc:
+        print(f"attention : extrait OpenStreetMap illisible ({exc}) : recherche en ligne")
+        return None
+    if not osm_extract.covers(data.get("extract"), lat, lon):
+        print(f"attention : position hors de l'extrait {path.name} : recherche en ligne")
+        return None
+    return path, data
+
+
 def cmd_locate(cfg: dict, a) -> int:
     """Position de l'objet sur la Terre : GPS des photos, recalage OpenStreetMap, choix, saisie, cap."""
     from exporters import buggy
-    from processing import geolocation, osm_snap
+    from processing import geolocation, osm_extract, osm_snap
 
     _guard(cfg, a, heavy=False)
     try:
@@ -544,11 +570,18 @@ def cmd_locate(cfg: dict, a) -> int:
             raise Stop("pas de position de départ : photos sans GPS ; donner --at latitude,longitude")
         unc = (loc.get("gps") or {}).get("uncertainty_m") or 15.0
         url = (cfg.get("osm") or {}).get("overpass_url") or osm_snap.DEFAULT_URL
-        print(f"OpenStreetMap : recherche dans un rayon de {unc + 25:g} m ({url})")
-        try:
-            found = osm_snap.search(centre["lat"], centre["lon"], unc, cache_dir=cfg["paths"]["cache"] / "osm", url=url)
-        except OSError as exc:
-            raise Stop(f"OpenStreetMap injoignable : {exc}") from None
+        local = _local_osm(cfg, a, centre["lat"], centre["lon"])
+        if local:
+            ex = local[1].get("extract") or {}
+            print(f"OpenStreetMap : recherche dans un rayon de {unc + 25:g} m (extrait local {ex.get('file')}, "
+                  f"données du {ex.get('data_date') or 'date inconnue'} ; aucune requête)")
+            found = osm_snap.search(centre["lat"], centre["lon"], unc, cache_dir=None, local=local[1])
+        else:
+            print(f"OpenStreetMap : recherche dans un rayon de {unc + 25:g} m ({url})")
+            try:
+                found = osm_snap.search(centre["lat"], centre["lon"], unc, cache_dir=cfg["paths"]["cache"] / "osm", url=url)
+            except OSError as exc:
+                raise Stop(f"OpenStreetMap injoignable : {exc}") from None
         found["chosen"] = found["auto"]
         loc["osm"] = found
         if found["auto"] and not a.at:
@@ -588,12 +621,24 @@ def cmd_locate(cfg: dict, a) -> int:
         print(f"nom : « {chosen['name']} » (OpenStreetMap {chosen['element']})")
     if a.place or a.osm:
         url = (cfg.get("osm") or {}).get("overpass_url") or osm_snap.DEFAULT_URL
-        print("ville : limites administratives d'OpenStreetMap (requête lente, environ 40 s la première fois)…")
-        try:
-            where = osm_snap.place(loc["lat"], loc["lon"], cache_dir=cfg["paths"]["cache"] / "osm", url=url)
-        except OSError as exc:
-            where = None
-            print(f"  ville non trouvée : OpenStreetMap injoignable ({exc})")
+        local = _local_osm(cfg, a, loc["lat"], loc["lon"])
+        if local:
+            print("ville : limites administratives de l'extrait local (quelques secondes la première fois ; aucune requête)…")
+            try:
+                where = osm_extract.place(local[0], loc["lat"], loc["lon"], cfg["paths"]["cache"] / "osm")
+            except (OSError, ValueError) as exc:
+                where = None
+                print(f"  ville non trouvée : extrait illisible ({exc})")
+            else:
+                if not where:
+                    print("  ville non trouvée dans l'extrait" + (" : celle de la fiche est gardée" if meta.get("place") else ""))
+        else:
+            print("ville : limites administratives d'OpenStreetMap (requête lente, environ 40 s la première fois)…")
+            try:
+                where = osm_snap.place(loc["lat"], loc["lon"], cache_dir=cfg["paths"]["cache"] / "osm", url=url)
+            except OSError as exc:
+                where = None
+                print(f"  ville non trouvée : OpenStreetMap injoignable ({exc})")
         if where:
             meta["place"] = where
             print(f"  {where.get('city')}, {where.get('province')}, {where.get('country')}")
@@ -603,6 +648,59 @@ def cmd_locate(cfg: dict, a) -> int:
           f"cap : {'vers la route' if loc.get('heading') is None else str(loc['heading']) + '°'}")
     if meta.get("published") or (cfg["paths"]["library"] / "objects" / str(meta.get("id")) / "metadata.json").is_file():
         print("le modèle est dans la bibliothèque : le republier pour y porter la position")
+    return 0
+
+
+def _scout_routes(cfg: dict) -> list[Path]:
+    """Les trajets nommés dans `scout.routes` (motifs avec * ; ~ et {data_root} développés)."""
+    import glob
+
+    found = []
+    for pattern in (cfg.get("scout") or {}).get("routes") or []:
+        pattern = os.path.expanduser(str(pattern).replace("{data_root}", str(cfg["paths"]["data_root"])))
+        found.extend(Path(p) for p in sorted(glob.glob(pattern)))
+    return found
+
+
+def cmd_scout(cfg: dict, a) -> int:
+    """Ce qu'OpenStreetMap connaît le long des trajets : monuments, statues, ronds-points, lieux de culte."""
+    from processing import osm_extract, route_scout
+
+    extract = a.extract or (cfg.get("osm") or {}).get("extract")
+    if not extract:
+        raise Stop("pas d'extrait OpenStreetMap : `osm.extract` dans config/settings.yaml, ou --extract fichier.osm.pbf")
+    files = [Path(p).expanduser() for p in a.routes] or _scout_routes(cfg)
+    if not files:
+        raise Stop("aucun trajet : en donner un (GeoJSON, GPX, trajectory.json), ou remplir `scout.routes` "
+                   "dans config/settings.yaml")
+    _guard(cfg, a, heavy=False)
+    routes, names = [], set()
+    for f in files:
+        try:
+            route = route_scout.load_route(f)
+        except (OSError, ValueError, KeyError, TypeError, IndexError) as exc:
+            if a.routes:
+                raise Stop(f"trajet illisible : {f} ({exc})") from None
+            print(f"attention : trajet ignoré, illisible : {f.parent.name}/{f.name} ({type(exc).__name__})")
+            continue
+        base, n = route["name"], 2
+        while route["name"] in names:
+            route["name"], n = f"{base}-{n}", n + 1
+        names.add(route["name"])
+        routes.append(route)
+    if not routes:
+        raise Stop("aucun trajet lisible")
+    within = a.within or (cfg.get("scout") or {}).get("within_m") or route_scout.DEFAULT_WITHIN_M
+    try:
+        data = osm_extract.landmarks(Path(extract), cfg["paths"]["cache"] / "osm")
+    except (OSError, ValueError) as exc:
+        raise Stop(str(exc)) from None
+    report = route_scout.scout(routes, data, within_m=float(within), known=route_scout.models(cfg["paths"]["library"]))
+    out = cfg["paths"]["workspace"] / "reperage" / "reperage.json"
+    _write(out, report)
+    for line in route_scout.summary(report, worship=a.worship):
+        print(line)
+    print(f"rapport (avec les positions, à garder hors du dépôt) : {out}")
     return 0
 
 
@@ -732,6 +830,61 @@ def cmd_model(cfg: dict, a) -> int:
         print("ÉCHEC : Godot ne charge pas correctement le modèle ; il ne peut pas être publié")
         return 1
     print(f"suite : chantrea-3d publish {folder} [--category …]   ou   chantrea-3d recipe {folder}")
+    return 0
+
+
+def _refinished(cfg: dict, done: dict, what: str) -> None:
+    """Compte rendu commun à scale et variant."""
+    s, scale = done["size"], done["scale"] or {}
+    rel = done["folder"].relative_to(cfg["paths"]["data_root"]).as_posix()
+    unit = "m" if scale.get("known") else "unité du modèle, échelle réelle inconnue"
+    print(f"{what} : {s[0]:.3f} × {s[2]:.3f} au sol, {s[1]:.3f} de haut ({unit}), finition en {done['seconds']} s")
+    if scale.get("known"):
+        print("  taille " + (f"donnée ({scale['basis']} : {scale['metres']:g} m)" if scale.get("metres")
+                             else "reprise du modèle de départ") + ", pas mesurée : la forme reste inventée par l'IA")
+    else:
+        print("  sans taille réelle : chantrea-3d scale " + rel + " --height <mètres>")
+    if done["recipe"] == "gardée":
+        print("  recette 3D Buggy gardée : même modèle, à la taille qu'elle avait déjà")
+    elif done["recipe"] == "à refaire":
+        print(f"  recette 3D Buggy retirée, le modèle a changé : chantrea-3d recipe {rel}")
+    print(f"dossier : {done['folder']}")
+    print(f"suite : chantrea-3d publish {rel} --replace   (la bibliothèque reçoit le modèle à cette taille)")
+
+
+def cmd_scale(cfg: dict, a) -> int:
+    from processing import generated_model
+
+    _guard(cfg, a, heavy=False)
+    if not shutil.which("blender"):
+        raise Stop("Blender introuvable : chantrea-3d doctor")
+    try:
+        with preflight.heavy_job_lock():
+            done = generated_model.refinish(cfg, a.ref, height=a.height, longest=a.longest,
+                                            game_triangles=a.game_triangles, game_texture=a.game_texture)
+    except (FileNotFoundError, ValueError, RuntimeError) as exc:
+        raise Stop(f"ÉCHEC : {exc}") from None
+    _refinished(cfg, done, f"modèle généré « {done['folder'].name} » refait")
+    return 0
+
+
+def cmd_variant(cfg: dict, a) -> int:
+    from processing import generated_model
+
+    _guard(cfg, a, heavy=False)
+    if not shutil.which("blender"):
+        raise Stop("Blender introuvable : chantrea-3d doctor")
+    source = Path(a.file).expanduser()
+    variant_id = importer.slugify(a.id or source.stem)
+    try:
+        with preflight.heavy_job_lock():
+            done = generated_model.make_variant(cfg, a.ref, source, variant_id=variant_id, name=a.name, note=a.note,
+                                                height=a.height, longest=a.longest, replace=a.replace,
+                                                game_triangles=a.game_triangles, game_texture=a.game_texture)
+    except (FileNotFoundError, FileExistsError, ValueError, RuntimeError) as exc:
+        raise Stop(f"ÉCHEC : {exc}") from None
+    origin = done["meta"]["variant_of"]
+    _refinished(cfg, done, f"variante « {variant_id} » de {origin['id']}" + (f" ({origin['note']})" if origin.get("note") else ""))
     return 0
 
 
@@ -945,9 +1098,26 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--replace", action="store_true", help="refaire un modèle déjà importé sous ce nom")
     optimize_options(p)
     p.set_defaults(func=cmd_model)
+    p = sub.add_parser("scale", help="donner sa taille réelle à un modèle généré (refait sa finition, quelques secondes)")
+    p.add_argument("ref", help="dossier du modèle généré, ex. workspace/generatif/statue")
+    optimize_options(p)
+    p.set_defaults(func=cmd_scale)
+    p = sub.add_parser("variant", help="garder une retouche faite dans Blender comme variante d'un modèle généré")
+    p.add_argument("ref", help="dossier du modèle généré de départ")
+    p.add_argument("file", help="fichier retouché : .blend, .glb, .obj…")
+    p.add_argument("--id", help="nom de la variante (défaut : nom du fichier)")
+    p.add_argument("--name", help="nom lisible")
+    p.add_argument("--note", help="ce qui a été changé, ex. « socle ajouté »")
+    p.add_argument("--replace", action="store_true", help="refaire une variante déjà faite sous ce nom")
+    optimize_options(p)
+    p.set_defaults(func=cmd_variant)
     p = sub.add_parser("locate", help="position de l'objet sur la Terre : GPS des photos, OpenStreetMap, choix")
     p.add_argument("ref", help="identifiant d'objet, ou dossier de modèle")
-    p.add_argument("--osm", action="store_true", help="chercher l'objet dans OpenStreetMap autour de la position GPS")
+    p.add_argument("--osm", action="store_true",
+                   help="chercher l'objet dans OpenStreetMap autour de la position GPS (dans l'extrait local `osm.extract` "
+                        "s'il existe, sans réseau ; sinon par le service Overpass)")
+    p.add_argument("--overpass", action="store_true",
+                   help="interroger le service Overpass même si un extrait local existe (données du jour)")
     p.add_argument("--pick", help="gps, manual, ou un élément OpenStreetMap (node/…, way/…) parmi les candidats")
     p.add_argument("--at", help="position saisie : latitude,longitude (degrés décimaux)")
     p.add_argument("--photos", nargs="+", metavar="PHOTO",
@@ -956,6 +1126,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--place", action="store_true", help="chercher la ville (limites administratives d'OSM ; fait avec --osm)")
     p.add_argument("--keep-name", action="store_true", help="ne pas prendre le nom de l'élément OpenStreetMap retenu")
     p.set_defaults(func=cmd_locate)
+    p = sub.add_parser("scout", help="ce qu'OpenStreetMap connaît le long des trajets : monuments, ronds-points (sans réseau)")
+    p.add_argument("routes", nargs="*", metavar="TRAJET",
+                   help="GeoJSON, GPX, trajectory.json ou gps_track.json ; sans trajet : ceux de `scout.routes`")
+    p.add_argument("--within", type=float, help="distance au tracé, en mètres (défaut 50)")
+    p.add_argument("--extract", help="extrait OpenStreetMap .osm.pbf (défaut : `osm.extract`)")
+    p.add_argument("--worship", action="store_true", help="lister aussi les lieux de culte")
+    p.set_defaults(func=cmd_scout)
     p = sub.add_parser("situate", help="situer une photo isolée dans la reconstruction d'un objet (mesure sans perspective)")
     p.add_argument("id")
     p.add_argument("photo")

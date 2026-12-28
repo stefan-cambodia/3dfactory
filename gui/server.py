@@ -39,6 +39,10 @@ from processing.optimization import crop  # noqa: E402
 from processing.image_analysis import importer  # noqa: E402
 
 PAGE = Path(__file__).resolve().parent / "index.html"
+# Copie locale de three.js (tools/fetch_three.py). Si elle est là, à la version que la page nomme, la page s'en
+# sert et ne demande plus rien au CDN ; sinon la carte d'import de la page reste celle du CDN.
+VENDOR_THREE = ROOT / "third_party" / "three"
+CDN = "https://cdn.jsdelivr.net"
 DEFAULT_PORT = 8765
 
 
@@ -106,6 +110,9 @@ def machine(cfg: dict) -> dict:
            "limits": {k: cfg["resources"].get(k) for k in ("min_available_ram_gb", "min_free_data_disk_gb",
                                                           "min_free_system_disk_gb", "min_battery_percent")},
            "generative_env": Path(PY_GEN).is_file()}
+    # Extrait local d'OpenStreetMap : s'il est là, le recalage et la ville se cherchent sur place, sans réseau.
+    extract = (cfg.get("osm") or {}).get("extract")
+    out["osm_extract"] = Path(extract).name if extract and Path(os.path.expanduser(str(extract))).is_file() else None
     if out["mounted"]:
         out["free_data_gib"] = round(shutil.disk_usage(data_root).free / 2**30, 1)
     return out
@@ -114,7 +121,8 @@ def machine(cfg: dict) -> dict:
 # ------------------------------------------------------------------------------------------- Blender, montage
 def open_in_blender(cfg: dict, body: dict) -> dict:
     """Ouvre Blender avec son interface, détaché de ce serveur : un GLB fini (path, relatif au disque de données,
-    dans workspace/ ou library/), ou le fichier d'origine d'un modèle importé (source_of : son dossier)."""
+    dans workspace/ ou library/), ou le fichier d'origine d'un modèle importé, ou la retouche gardée d'une variante
+    de modèle généré (source_of : son dossier)."""
     import shutil
 
     blender = shutil.which("blender")
@@ -128,6 +136,11 @@ def open_in_blender(cfg: dict, body: dict) -> dict:
         meta = _read(folder / "export" / "metadata.json") if ".." not in Path(rel).parts \
             and _under(folder, [cfg["paths"]["workspace"] / model_import.FOLDER]) else None
         src = Path((meta or {}).get("source", {}).get("file") or "")
+        if not meta and ".." not in Path(rel).parts and _under(folder, [cfg["paths"]["workspace"]]):
+            # Variante d'un modèle généré : sa retouche, gardée dans son dossier.
+            meta = _read(folder / "metadata.json")
+            kept = (folder / str(((meta or {}).get("variant_of") or {}).get("source_file") or "-")).resolve()
+            src = kept if _under(kept, [folder]) else Path("")
         if not meta or not src.is_file():
             raise ValueError("fichier d'origine introuvable")
         if src.suffix.lower() == ".blend":
@@ -470,7 +483,13 @@ def generated_models(cfg: dict) -> list[dict]:
         rel = d.relative_to(cfg["paths"]["data_root"]).as_posix()
         report = _read(d / "report.json") or {}
         seconds = sum((r.get("generation") or {}).get("seconds") or 0 for r in report.get("results", []))
+        variant = meta.get("variant_of") or None
+        box = (_read(d / "export" / "mesh_stats.json") or {}).get("bbox_size")      # Blender : Z vers le haut
         out.append({"path": rel, "name": d.name, "group": d.parent.name, "engine": meta.get("engine"),
+                    "scale": meta.get("scale"), "size": {"x": box[0], "y": box[2], "z": box[1]} if box else None,
+                    "variant_of": variant and {k: variant.get(k) for k in ("id", "path", "note", "source_name", "made")},
+                    "variant_source": bool(variant) and (d / str(variant.get("source_file") or "-")).is_file(),
+                    "refinish": (d / (meta.get("raw_mesh") or "raw/mesh.obj")).is_file(),
                     "photos": len(meta.get("source_photos", [])), "azimuths": meta.get("azimuths_deg"),
                     "triangles": meta.get("triangles"), "created": meta.get("created"),
                     "warning": meta.get("warning"), "seconds": round(seconds) or None,
@@ -535,6 +554,37 @@ def library(cfg: dict) -> dict:
             o["height_above_ground"] = height_above_ground(meta) if o.get("scale_known") else None
         o["files_url"] = {k: f"library/{o['path']}/{v}" for k, v in (o.get("files") or {}).items()}
     return index
+
+
+def page_html() -> tuple[str, bool]:
+    """La page, et si elle se sert de la copie locale de three.js (même version que celle qu'elle nomme)."""
+    html = PAGE.read_text(encoding="utf-8")
+    wanted = re.search(re.escape(CDN) + r"/npm/three@([0-9.]+)/", html)
+    try:
+        have = (VENDOR_THREE / "VERSION").read_text(encoding="utf-8").split()[0]
+    except (OSError, IndexError):
+        have = None
+    if not wanted or have != wanted.group(1) or not (VENDOR_THREE / "build" / "three.module.js").is_file():
+        return html, False
+    return html.replace(f"{CDN}/npm/three@{have}/", "/vendor/three/"), True
+
+
+def scout_report(cfg: dict) -> dict:
+    """Le dernier repérage le long des trajets (chantrea-3d scout), et ce qu'il faut pour le refaire."""
+    import glob
+
+    conf, osm = cfg.get("scout") or {}, cfg.get("osm") or {}
+    extract = Path(os.path.expanduser(str(osm["extract"]))) if osm.get("extract") else None
+    routes = 0
+    for pattern in conf.get("routes") or []:
+        routes += len(glob.glob(os.path.expanduser(str(pattern).replace("{data_root}", str(cfg["paths"]["data_root"])))))
+    report = _read(cfg["paths"]["workspace"] / "reperage" / "reperage.json")
+    if report:
+        for r in report.get("routes", []):
+            r.pop("file", None)                      # le chemin d'un trajet n'a rien à faire dans la page
+    return {"report": report,
+            "configured": {"extract": extract.name if extract else None, "extract_found": bool(extract and extract.is_file()),
+                           "routes": routes, "within_m": conf.get("within_m") or 50}}
 
 
 # -------------------------------------------------------------------------------------------------- thumbnails
@@ -800,6 +850,32 @@ def build_job(cfg: dict, body: dict) -> tuple[str, str, str | None, list[str]]:
         if (t := _num(o.get("game_triangles"), int, 200, 200000)) is not None:
             argv += ["--game-triangles", str(t)]
         return kind, f"Import du modèle {src.name}", f"workspace/{model_import.FOLDER}/{model_id}", argv
+    def size_args():
+        if (h := _num(o.get("height"), float, 0.001, 1000)) is not None:
+            return ["--height", str(h)]
+        if (L := _num(o.get("longest"), float, 0.001, 1000)) is not None:
+            return ["--longest", str(L)]
+        return []
+
+    if kind == "scale":
+        # Taille réelle d'un modèle généré : sa finition est refaite à cette taille.
+        rel, folder = model_path("generatif", "kampot-generatif")
+        return kind, f"Taille réelle de {folder.name}", rel, cli + ["scale", rel] + size_args()
+    if kind == "variant":
+        # Fichier retouché dans Blender, gardé comme variante d'un modèle généré.
+        rel, folder = model_path("generatif", "kampot-generatif")
+        src = Path(str(body.get("file") or ""))
+        if not src.is_file() or not _under(src, _browse_roots(cfg)) or src.suffix.lower().lstrip(".") not in MODEL_EXT:
+            raise ValueError(f"fichier 3D introuvable ou refusé : {src}")
+        variant_id = importer.slugify(body.get("id") or src.stem)
+        if not NAME_RE.match(variant_id):
+            raise ValueError("nom invalide")
+        argv = cli + ["variant", rel, str(src), "--id", variant_id] + flag("replace", "--replace") + size_args()
+        if o.get("name"):
+            argv += ["--name", str(o["name"])[:120]]
+        if o.get("note"):
+            argv += ["--note", str(o["note"])[:120]]
+        return kind, f"Variante {variant_id} de {folder.name}", f"workspace/generatif/{variant_id}", argv
     if kind == "publish":
         if body.get("path"):
             rel, folder = model_path(model_import.FOLDER, "generatif", "kampot-generatif")
@@ -821,7 +897,7 @@ def build_job(cfg: dict, body: dict) -> tuple[str, str, str | None, list[str]]:
         if kind == "send":
             argv += flag("no_landmark", "--no-landmark") + flag("again", "--again")
             return kind, f"Envoi de {Path(ref).name} à l'éditeur de circuits", ref, argv
-        argv += flag("osm", "--osm") + flag("place", "--place") + flag("keep_name", "--keep-name")
+        argv += flag("osm", "--osm") + flag("place", "--place") + flag("keep_name", "--keep-name") + flag("overpass", "--overpass")
         pick = str(o.get("pick") or "")
         if pick:
             if not re.fullmatch(r"gps|manual|(node|way|relation)/\d{1,15}", pick):
@@ -839,6 +915,11 @@ def build_job(cfg: dict, body: dict) -> tuple[str, str, str | None, list[str]]:
         return kind, f"Position de {Path(ref).name}", ref, argv
     if kind == "doctor":
         return kind, "Diagnostic", None, cli + ["doctor"]
+    if kind == "scout":
+        argv = cli + ["scout"]
+        if (w := _num(o.get("within"), float, 5, 500)) is not None:
+            argv += ["--within", f"{w:g}"]
+        return kind, "Repérage le long des trajets", None, argv
     if kind == "recipe":
         # Un objet de photogrammétrie (id) ou un modèle généré (path, relatif au disque de données).
         if body.get("path"):
@@ -914,10 +995,13 @@ class Handler(BaseHTTPRequestHandler):
     def _error(self, code: int, text: str) -> None:
         self._json({"error": text}, code)
 
+    def _local_host(self) -> bool:
+        # protège d'une page tierce qui ferait pointer un nom de domaine sur 127.0.0.1
+        return self.headers.get("Host", "") in (f"127.0.0.1:{self.app.port}", f"localhost:{self.app.port}")
+
     def _allowed(self, query: dict) -> bool:
-        host = self.headers.get("Host", "")
-        if host not in (f"127.0.0.1:{self.app.port}", f"localhost:{self.app.port}"):
-            return False   # protège d'une page tierce qui ferait pointer un nom de domaine sur 127.0.0.1
+        if not self._local_host():
+            return False
         token = self.headers.get("X-Token") or (query.get("t") or [""])[0]
         return secrets.compare_digest(token, self.app.token)
 
@@ -928,10 +1012,19 @@ class Handler(BaseHTTPRequestHandler):
         if path in ("/", "/index.html"):
             if not self._allowed(q):
                 return self._send(403, "Ouvrir l'interface avec ./chantrea-3d-gui".encode(), "text/plain; charset=utf-8")
-            return self._send(200, PAGE.read_bytes(), "text/html; charset=utf-8",
-                              {"Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' "
-                               "https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
-                               "connect-src 'self' https://cdn.jsdelivr.net blob: data:; frame-ancestors 'none'"})
+            html, local = page_html()
+            cdn = "" if local else " " + CDN
+            return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8",
+                              {"Content-Security-Policy": f"default-src 'self'; script-src 'self' 'unsafe-inline'{cdn}; "
+                               "style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+                               f"connect-src 'self'{cdn} blob: data:; frame-ancestors 'none'"})
+        if path.startswith("/vendor/three/"):
+            # Code libre et public, demandé par la carte d'import (qui ne peut pas porter le jeton) : servi sans
+            # jeton, mais à cette machine seulement (en-tête Host), et rien d'autre que les .js de la copie locale.
+            src = (VENDOR_THREE / path[len("/vendor/three/"):]).resolve()
+            if not self._local_host() or not _under(src, [VENDOR_THREE.resolve()]) or src.suffix != ".js" or not src.is_file():
+                return self._error(404, "introuvable")
+            return self._send(200, src.read_bytes(), "text/javascript; charset=utf-8")
         if not self._allowed(q):
             return self._error(403, "jeton absent ou faux")
         cfg = self.app.cfg
@@ -953,6 +1046,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(imported_models(cfg))
             if path == "/api/library":
                 return self._json(library(cfg))
+            if path == "/api/scout":
+                return self._json(scout_report(cfg))
             if path == "/api/browse":
                 return self._json(self._browse(cfg, (q.get("path") or [""])[0]))
             if path == "/api/log":
