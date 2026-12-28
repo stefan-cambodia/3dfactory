@@ -48,6 +48,10 @@ Le matin, `config/settings.yaml` avait reçu les chemins de l'extrait et des tra
 
 Nouveaux : `tools/fetch_three.py`, `tests/test_settings.py`, `config/settings.local.example.yaml`. Modifiés : `processing/osm_extract.py` (emprise, limites administratives, ville), `processing/osm_snap.py`, `processing/settings.py`, `tools/chantrea_3d.py`, `gui/server.py`, `gui/index.html`, `config/settings.yaml`, `.gitignore`, `tests/test_route_scout.py`, `tests/test_gui.py`, `README.md`. **147 tests réussis, 1 sauté.**
 
+### GitHub
+
+À ton accord, le travail du 28 décembre (matin compris) est commité et poussé sur le dépôt public : commit `80a59cf` sur `main`, 23 fichiers. Contrôle avant l'envoi, sur les 3 713 lignes du diff : aucune coordonnée ; les seuls identifiants OpenStreetMap sont ceux, inventés, des tests ; ni nom, ni courriel, ni chemin personnel, ni chemin vers un autre projet ; ni `settings.local.yaml`, ni `third_party/`, ni modèle. Cette note, la feuille de route et le suivi suivent dans un second commit.
+
 ### Effets de bord
 
 - Sur KODAK : bibliothèque (une entrée ajoutée, une renommée, catalogue), boîte de dépôt (révision 4), deux fiches d'atelier (drapeau de galerie), galerie refaite, rapport de repérage refait, cache `cache/osm/` (extrait relu avec son emprise ; l'ancien fichier du matin retiré).
