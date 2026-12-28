@@ -1176,6 +1176,10 @@ class Handler(BaseHTTPRequestHandler):
                     ext = p.suffix.lower().lstrip(".")
                     kind = "photo" if ext in PHOTO_EXT else "video" if ext in importer.VIDEO_EXTENSIONS \
                         else "zip" if ext == "zip" else "model" if ext in MODEL_EXT else None
+                    # Copie basse définition d'une GoPro restée seule : listée à part, car « Image d'une vidéo… »
+                    # sait la lire mais pas l'import d'un tour filmé. À côté de sa GX….MP4, elle ferait doublon.
+                    if ext == "lrv" and gopro_full(p) == p:
+                        kind = "proxy"
                     if kind:
                         entries.append({"name": p.name, "type": kind, "bytes": p.stat().st_size})
             except OSError:

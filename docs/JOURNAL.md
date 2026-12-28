@@ -4,6 +4,16 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-28, 13 h 14 — Les balades se choisissent dans « Image d'une vidéo… »
+
+**Installations : aucune. Suppressions : aucune. Commité et poussé sur le dépôt public après accord (« oui, commite et pousse »).** Demande : « continue ».
+
+- Défaut vu à l'essai du repérage : les copies `GL….LRV` des balades, seules sur la machine, n'étaient pas listées dans « Image d'une vidéo… ». Elles le sont, sauf à côté de leur `GX….MP4`. Elles ne le sont pas dans « Nouvel objet… », dont l'import les refuse.
+- « Tirer cette image » essayé sur un `.LRV`, vers un dossier temporaire : image 640 × 480 redressée.
+- 150 tests réussis, 1 sauté. Contrôle dans Chrome sans fenêtre : les six vidéos de la balade sont listées, aucune erreur.
+
+---
+
 ## 2026-12-28, jusqu'à 13 h 12 — Du repérage à l'image (étape 13 quater)
 
 **Installations : aucune. `sudo` : non utilisé. Suppressions : aucune. Commité et poussé sur le dépôt public après accord (« oui, commite et pousse »).** Demande : « continue » (deux fois ; la première session s'est coupée après le code et ses tests, avant les essais et le journal).

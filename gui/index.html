@@ -1962,7 +1962,7 @@ function fileBrowser(root, { accept, max, onChange }) {
           } else chosen.delete(full);
           onChange(chosen);
         });
-        list.append(el("li", {}, cb, e.type === "photo" ? el("img", { src: fileThumb(full), alt: "", loading: "lazy" }) : el("span", { text: { video: "🎞", zip: "🗜", model: "🧊" }[e.type] || "·", "aria-hidden": "true" }),
+        list.append(el("li", {}, cb, e.type === "photo" ? el("img", { src: fileThumb(full), alt: "", loading: "lazy" }) : el("span", { text: { video: "🎞", proxy: "🎞", zip: "🗜", model: "🧊" }[e.type] || "·", "aria-hidden": "true" }),
           el("span", { class: "nm", text: e.name, onclick: () => cb.click() }), el("span", { class: "sz", text: bytes(e.bytes) })));
       }
     }
@@ -2179,7 +2179,7 @@ function openMeasure(o, id, onUse) {
 /* Image d'une vidéo */
 const F = { video: null, info: null, t: 0, timer: null };
 const frDlg = $("#dlg-frame");
-const frBr = fileBrowser($("#br-frame"), { accept: ["video"], onChange: ch => {
+const frBr = fileBrowser($("#br-frame"), { accept: ["video", "proxy"], onChange: ch => {
   const p = [...ch.keys()].at(-1);
   if (!p) return;
   localStorage.setItem("chantrea.videodir", p.replace(/\/[^/]+$/, ""));

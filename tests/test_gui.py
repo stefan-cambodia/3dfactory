@@ -433,3 +433,15 @@ def test_delivery_reads_editor_answer(tmp_path):
     d = circuit_editor.delivery(cfg, "rdpoint")
     assert (d["revision"], d["status"], d["answered"], d["note"]) == (2, "taken", "2026-12-10T12:00:00Z", "prise")
     assert circuit_editor.delivery(cfg, "../rdpoint") is None and circuit_editor.delivery(cfg, None) is None
+
+
+def test_a_lone_gopro_proxy_is_listed_apart_from_videos(running, data):
+    """Une GL….LRV seule se choisit dans « Image d'une vidéo… » ; à côté de sa GX….MP4, elle n'est pas listée."""
+    app, base = running
+    card = data / "sources" / "carte"
+    card.mkdir()
+    for name in ("GL010001.LRV", "GL020001.LRV", "GX020001.MP4"):
+        (card / name).write_bytes(b"")
+    status, body = _get(f"{base}/api/browse?path={card}", token=app.token)[:2]
+    assert status == 200
+    assert {e["name"]: e["type"] for e in json.loads(body)["entries"]} == {"GL010001.LRV": "proxy", "GX020001.MP4": "video"}
