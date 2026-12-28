@@ -4,6 +4,15 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-28, 13 h 16 — La statue sans socle retirée de la bibliothèque
+
+**Suppression, à ta demande** (« retire la statue sans socle ») : `library/objects/statue-doree-kep-v2/` sur KODAK et sa ligne du catalogue. La bibliothèque compte 7 modèles.
+
+- L'atelier (`workspace/generatif/statue-doree-kep-v2/`) n'est pas touché : modèles, aperçu et recette retirés y sont, identiques à l'octet (vérifié avant). Seule la fiche publiée disparaît ; une republication la refait.
+- L'éditeur de circuits n'est pas concerné : il a la version avec socle (`statue_doree_kep`, révision 4).
+
+---
+
 ## 2026-12-28, 13 h 14 — Les balades se choisissent dans « Image d'une vidéo… »
 
 **Installations : aucune. Suppressions : aucune. Commité et poussé sur le dépôt public après accord (« oui, commite et pousse »).** Demande : « continue ».

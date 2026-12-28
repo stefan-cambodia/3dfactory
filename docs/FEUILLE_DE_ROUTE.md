@@ -17,7 +17,7 @@ Mise à jour le 28 décembre 2026. Ce qui est fait est dans `docs/JOURNAL.md` ; 
 | # | Quoi | Où |
 |---|---|---|
 | 1 | **Prendre** les cinq monuments de Kep, renvoyés avec leur position : Garuda (révision 6), dauphins (révision 4), statue dorée (**révision 4**, avec socle, du 28 décembre), calmar (révision 2), coquillage (révision 2). Le rond-point de Kampot (révision 4) y attend aussi, identique à ce que l'éditeur a déjà pris | éditeur de circuits, onglet Objets, encadré « Arrivés de la Factory » |
-| 2 | Statue dorée : ~~laquelle garder ?~~ **avec socle**, choisie le 28 décembre, publiée et renvoyée. L'ancienne reste dans la bibliothèque sous le nom « Statue dorée de Kep (sans socle) » : la retirer ou la laisser ? | à me dire |
+| 2 | Statue dorée : **avec socle**, choisie le 28 décembre ; la version sans socle est retirée de la bibliothèque le même jour (elle reste dans l'atelier) | fait |
 | 3 | Le monument sans nom d'OpenStreetMap à 16 m de la photo du coquillage : est-ce lui ? D'après les ombres, non. Si oui, je le choisis | à me dire |
 | 4 | Calmar et coquillage restent à ±15 m : les poser à l'œil dans l'éditeur, ou me donner leur position | éditeur de circuits |
 | 5 | Choisir les prochains monuments à photographier parmi les 14 que le repérage a trouvés le long de tes trajets (quatre sont au centre d'un rond-point) | interface, onglet « Repérage » |
