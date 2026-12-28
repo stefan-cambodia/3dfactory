@@ -11,6 +11,11 @@ Ce que la liste vaut :
 - la distance est celle du centre de l'élément au tracé, pas à l'endroit d'où on le voit ;
 - un trajet tiré de photos de téléphone est juste à 5 à 15 m près (processing/geolocation.py).
 
+Quand le trajet est une balade filmée dont on sait où était la caméra à chaque instant, le rapport dit aussi à
+quel instant de la vidéo chaque élément est devant l'objectif (`views`). Cela sert à le reconnaître avant d'y
+retourner ; la position de la caméra n'étant juste qu'à quelques secondes près, c'est un instant où chercher,
+pas une image garantie.
+
 Le rapport porte des positions : il reste sur le disque de données, jamais dans le dépôt ni dans la galerie.
 """
 from __future__ import annotations
@@ -36,19 +41,100 @@ GROUPS = [("monument", "Monuments, statues, œuvres, fontaines"),
           ("worship", "Lieux de culte")]
 _GROUP_OF = {"junction": "roundabout", "highway": "roundabout", "amenity=place_of_worship": "worship"}
 GENERIC_NAMES = {"trajectory", "trace", "gps_track", "route", "track"}
+VIEW_FAR_M = 80.0                   # au-delà, un monument de quelques mètres tient sur une poignée de pixels
+VIEW_HALF_ANGLE_DEG = 40.0          # de part et d'autre du cap : dans le champ d'une caméra d'action, marge comprise
+VIEW_FRAMED_DEG = 20.0              # en deçà, l'élément est bien dans l'image ; au bord, un rétroviseur le cache souvent
+VIEW_GAP_S = 3.0                    # deux instants séparés de plus que cela : deux passages
 
 
 def _group(key: str, value: str) -> str:
     return _GROUP_OF.get(f"{key}={value}") or _GROUP_OF.get(key) or "monument"
 
 
+def _videos(path: Path, duration_s: float | None) -> list[dict]:
+    """Les fichiers vidéo d'une balade du projet phlov, avec l'instant de l'enregistrement où chacun commence.
+
+    `recording.json`, à côté du trajet, découpe l'enregistrement en chapitres ; `work/<nom>/originals.json` dit où
+    sont leurs fichiers. S'il en manque un, `work/<nom>/proxy.mp4` (l'enregistrement d'un seul tenant) les remplace.
+    """
+    work = path.parent.parent / "work" / path.parent.name
+
+    def read(file: Path) -> list:
+        try:
+            return json.loads(file.read_text(encoding="utf-8")).get("chapters") or []
+        except (OSError, ValueError, AttributeError):
+            return []
+
+    where = {Path(str(p)).name: Path(str(p)).expanduser() for p in read(work / "originals.json")}
+    videos = []
+    for ch in read(path.parent / "recording.json"):
+        file = where.get(str(ch.get("file")))
+        try:
+            start, length = float(ch["start_s"]), float(ch["duration_s"])
+        except (KeyError, TypeError, ValueError):
+            file = None
+        if file is None or not file.is_file():
+            videos = []
+            break
+        videos.append({"file": str(file), "start_s": start, "duration_s": length})
+    if not videos and duration_s and (work / "proxy.mp4").is_file():
+        videos = [{"file": str(work / "proxy.mp4"), "start_s": 0.0, "duration_s": float(duration_s)}]
+    return videos
+
+
+def _film(path: Path, data: dict) -> dict | None:
+    """Pour une balade filmée : où était la caméra et vers où elle regardait à chaque instant, et ses fichiers vidéo."""
+    fields, rows = data.get("frame_fields"), data.get("frames")
+    if not isinstance(fields, list) or not isinstance(rows, list) or not {"t", "lat", "lon", "heading_deg"} <= set(fields):
+        return None
+    cols = [fields.index(k) for k in ("t", "lat", "lon", "heading_deg")]
+    timeline = [tuple(float(r[c]) for c in cols) for r in rows if all(r[c] is not None for c in cols)]
+    if len(timeline) < 2:
+        return None
+    videos = _videos(path, data.get("duration_s"))
+    return {"timeline": timeline, "videos": videos} if videos else None
+
+
+def views(film: dict, lat: float, lon: float, *, far_m: float = VIEW_FAR_M,
+          half_angle_deg: float = VIEW_HALF_ANGLE_DEG) -> list[dict]:
+    """Les passages d'une balade filmée où l'objet est devant la caméra, à moins de `far_m`.
+
+    Un passage est une suite d'instants ; on en garde le plus proche parmi ceux où l'objet est à moins de
+    VIEW_FRAMED_DEG de l'axe. Au plus près tout court, il est déjà de côté, au bord de l'image ; s'il n'est
+    jamais devant à ce point, on prend le plus proche du passage.
+    `bearing_deg` dit de combien il est à côté de l'axe de la route : négatif à gauche, positif à droite.
+    """
+    tl = np.array(film["timeline"], dtype=float)
+    x = np.radians(lon - tl[:, 2]) * R_EARTH * np.cos(np.radians(tl[:, 1]))
+    y = np.radians(lat - tl[:, 1]) * R_EARTH
+    dist = np.hypot(x, y)
+    off = (np.degrees(np.arctan2(x, y)) - tl[:, 3] + 180.0) % 360.0 - 180.0
+    seen = np.flatnonzero((dist <= far_m) & (np.abs(off) <= half_angle_deg))
+    if not len(seen):
+        return []
+    found = []
+    for run in np.split(seen, np.flatnonzero(np.diff(tl[seen, 0]) > VIEW_GAP_S) + 1):
+        framed = run[np.abs(off[run]) <= VIEW_FRAMED_DEG]
+        near = framed if len(framed) else run
+        i = int(near[dist[near].argmin()])
+        t = float(tl[i, 0])
+        video = next((v for v in film["videos"] if v["start_s"] <= t < v["start_s"] + v["duration_s"]), None)
+        if video is None:
+            continue
+        found.append({"t_s": round(t, 2), "from_s": round(float(tl[run[0], 0]), 2), "to_s": round(float(tl[run[-1], 0]), 2),
+                      "distance_m": round(float(dist[i]), 1), "bearing_deg": int(round(float(off[i]))),
+                      "video": video["file"], "video_t_s": round(t - video["start_s"], 2)})
+    return found
+
+
 def load_route(path: Path) -> dict:
-    """Un trajet : {"name", "file", "points": [(lat, lon), …]}.
+    """Un trajet : {"name", "file", "points": [(lat, lon), …]}, et "film" si c'est une balade filmée.
 
     Lit un GeoJSON (la plus longue ligne), un GPX, et les fichiers du projet phlov : `trajectory.json` (trajet
     recalé sur les routes) et `gps_track.json` (points du GPS).
     """
     path = Path(path).expanduser()
+    film = None
     if path.suffix.lower() == ".gpx":
         root = ET.parse(path).getroot()
         points = [(float(p.get("lat")), float(p.get("lon"))) for p in root.iter()
@@ -57,6 +143,7 @@ def load_route(path: Path) -> dict:
         data = json.loads(path.read_text(encoding="utf-8"))
         if isinstance(data.get("route"), dict) and data["route"].get("points"):
             points = [(p[0], p[1]) for p in data["route"]["points"]]
+            film = _film(path, data)
         elif data.get("fields") and data.get("points"):
             i, j = data["fields"].index("lat"), data["fields"].index("lon")
             points = [(p[i], p[j]) for p in data["points"]]
@@ -78,7 +165,7 @@ def load_route(path: Path) -> dict:
     if len(clean) < 2:
         raise ValueError(f"{path.name} : pas de trajet lisible (GeoJSON, GPX, trajectory.json ou gps_track.json)")
     name = path.parent.name if path.stem.lower() in GENERIC_NAMES else path.stem
-    return {"name": name, "file": str(path), "points": clean}
+    return {"name": name, "file": str(path), "points": clean, **({"film": film} if film else {})}
 
 
 def _plane(points: list[tuple[float, float]]):
@@ -198,9 +285,11 @@ def scout(routes: list[dict], data: dict, *, within_m: float = DEFAULT_WITHIN_M,
     for route in routes:
         found = along(route["points"], data.get("elements", []), within_m)
         listed.append({"name": route["name"], "file": route["file"], "length_m": round(length_m(route["points"]), 1),
-                       "found": len(found)})
+                       "found": len(found), "filmed": bool(route.get("film"))})
         for f in found:
             seen = {"route": route["name"], **{k: f.pop(k) for k in ("distance_m", "at_m", "side", "passes")}}
+            if route.get("film"):
+                seen["views"] = views(route["film"], f["lat"], f["lon"])
             merged.setdefault(f["element"], {**f, "routes": []})["routes"].append(seen)
     items = list(merged.values())
     # Un monument posé au centre d'un rond-point : le rond-point n'est plus à lister à part.
@@ -278,6 +367,9 @@ def summary(report: dict, *, worship: bool = False) -> list[str]:
                 m = i["model"]
                 extra.append(f"déjà modélisé : {m['id']}" if m["sure"]
                              else f"peut-être déjà modélisé : {m['id']} (à {_n(m['distance_m'], 0)} m)")
+            filmed = sum(len(r.get("views") or []) for r in i["routes"])
+            if filmed:
+                extra.append(f"devant la caméra : {filmed} passage(s)")
             name = f"« {i['name']} »" if i.get("name") else "(sans nom)"
             lines.append(f"  {i['what']:<20} {name}  {_n(first['distance_m'], 0)} m{side}, {where}"
                          + (" ; " + " ; ".join(extra) if extra else "") + f"  [{i['element']}]")

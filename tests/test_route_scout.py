@@ -226,6 +226,97 @@ def test_routes_are_read_from_geojson_gpx_and_the_ride_files(tmp_path):
         route_scout.load_route(empty)
 
 
+def filmed_ride(root: Path, name: str = "2031-01-01_GL0001") -> Path:
+    """Une balade filmée rangée comme celles du projet de vidéos : 1 km plein nord à 10 m/s, puis le retour.
+
+    Deux images par seconde ; deux chapitres (60 s, puis 140 s), dont les fichiers sont ailleurs sur la machine.
+    """
+    folder, work, card = root / "video" / name, root / "video" / "work" / name, root / "carte"
+    for d in (folder, work, card):
+        d.mkdir(parents=True)
+    frames = [[i, i * 0.5, *at(0, i * 5), 0.0, i * 5.0, 1] for i in range(200)]
+    frames += [[200 + i, 100 + i * 0.5, *at(0, 1000 - i * 5), 180.0, 1000 + i * 5.0, 1] for i in range(201)]
+    frames.insert(3, [-1, 1.2, None, None, None, None, 0])                      # un instant sans position : ignoré
+    (folder / "trajectory.json").write_text(json.dumps({
+        "recording": name, "duration_s": 200.0, "route": {"points": [list(p) for p in NORTH + NORTH[1::-1]]},
+        "frame_fields": ["i", "t", "lat", "lon", "heading_deg", "s_m", "moving"], "frames": frames}))
+    (folder / "recording.json").write_text(json.dumps({"chapters": [
+        {"n": 1, "file": "GL010001.LRV", "start_s": 0.0, "duration_s": 60.0},
+        {"n": 2, "file": "GL020001.LRV", "start_s": 60.0, "duration_s": 140.0}]}))
+    for f in ("GL010001.LRV", "GL020001.LRV"):
+        (card / f).write_bytes(b"")
+    (work / "originals.json").write_text(json.dumps({"chapters": [str(card / "GL010001.LRV"), str(card / "GL020001.LRV")]}))
+    return folder / "trajectory.json"
+
+
+def test_a_filmed_ride_says_when_a_landmark_is_in_front_of_the_camera(tmp_path):
+    file = filmed_ride(tmp_path)
+    route = route_scout.load_route(file)
+    card = tmp_path / "carte"
+    assert route["name"] == "2031-01-01_GL0001" and len(route["film"]["timeline"]) == 401
+    assert route["film"]["videos"] == [{"file": str(card / "GL010001.LRV"), "start_s": 0.0, "duration_s": 60.0},
+                                       {"file": str(card / "GL020001.LRV"), "start_s": 60.0, "duration_s": 140.0}]
+
+    # Une statue à 10 m à gauche de la route, 700 m après le départ : vue à l'aller, puis au retour.
+    out, back = route_scout.views(route["film"], *at(-10, 700))
+    # À l'aller, elle sort du champ (40° de part et d'autre du cap) 12 m avant d'y être : dernière image à 685 m.
+    # L'image retenue n'est pas cette dernière, où elle est au bord : c'est la plus proche à moins de 20° de l'axe.
+    assert (out["t_s"], out["from_s"], out["to_s"]) == (67.0, 62.5, 68.5)
+    assert out["distance_m"] == pytest.approx(31.6, abs=0.1) and out["bearing_deg"] == -18        # à gauche
+    assert (out["video"], out["video_t_s"]) == (str(card / "GL020001.LRV"), 7.0)                  # second chapitre
+    assert (back["t_s"], back["bearing_deg"], back["video_t_s"]) == (127.0, 18, 67.0)             # à droite au retour
+    assert route_scout.views(route["film"], *at(-200, 700)) == []                                 # trop loin
+    near = route_scout.views(route["film"], *at(-10, 30))
+    assert [(v["video"], v["video_t_s"]) for v in near][0] == (str(card / "GL010001.LRV"), 0.0)   # premier chapitre
+
+    # Un fichier manque : la copie d'un seul tenant le remplace, et l'instant est celui de l'enregistrement.
+    (card / "GL020001.LRV").unlink()
+    assert "film" not in route_scout.load_route(file)
+    proxy = file.parent.parent / "work" / file.parent.name / "proxy.mp4"
+    proxy.write_bytes(b"")
+    film = route_scout.load_route(file)["film"]
+    assert film["videos"] == [{"file": str(proxy), "start_s": 0.0, "duration_s": 200.0}]
+    assert [(v["video"], v["video_t_s"]) for v in route_scout.views(film, *at(-10, 700))] == [(str(proxy), 67.0), (str(proxy), 127.0)]
+
+
+def test_the_report_carries_the_filmed_passages(extract, tmp_path, monkeypatch, capsys):
+    file = filmed_ride(tmp_path)
+    data = osm_extract.read(extract)
+    plain = {"name": "trace", "file": "x", "points": NORTH}
+    report = route_scout.scout([route_scout.load_route(file), plain], data, within_m=40)
+    assert [(r["name"], r["filmed"]) for r in report["routes"]] == [("2031-01-01_GL0001", True), ("trace", False)]
+    stele = next(i for i in report["landmarks"] if i["name"] == "Stèle du gué")
+    by_route = {r["route"]: r for r in stele["routes"]}
+    assert "views" not in by_route["trace"]
+    seen = by_route["2031-01-01_GL0001"]["views"]
+    assert [(v["t_s"], v["bearing_deg"]) for v in seen] == [(27.0, 18), (167.0, -18)]             # à droite, puis à gauche
+    assert any("« Stèle du gué »" in line and "devant la caméra : 2 passage(s)" in line for line in route_scout.summary(report))
+
+    # La commande note la définition des vidéos quand elle se lit ; ici ce sont des fichiers vides : rien, sans échec.
+    root = tmp_path / "data"
+    root.mkdir()
+    monkeypatch.setenv("CHANTREA_DATA_ROOT", str(root))
+    real = chantrea_3d.settings.load
+
+    def load():
+        cfg = real()
+        cfg["resources"]["min_free_data_disk_gb"] = 0
+        cfg["osm"]["extract"] = str(extract)
+        cfg["scout"] = {"routes": [str(tmp_path / "video" / "*" / "trajectory.json")], "within_m": 40}
+        return cfg
+
+    monkeypatch.setattr(chantrea_3d.settings, "load", load)
+    assert chantrea_3d.main(["scout"]) == 0
+    assert "devant la caméra : 2 passage(s)" in capsys.readouterr().out
+    written = json.loads((root / "workspace" / "reperage" / "reperage.json").read_text())
+    assert written["videos"] == {} and written["routes"][0]["filmed"] is True
+    monkeypatch.setattr(chantrea_3d, "_video_sizes", lambda report: {v["video"]: {"width": 640, "height": 480}
+                        for i in report["landmarks"] for r in i["routes"] for v in r.get("views") or []})
+    assert chantrea_3d.main(["scout"]) == 0
+    written = json.loads((root / "workspace" / "reperage" / "reperage.json").read_text())
+    assert set(written["videos"]) == {str(tmp_path / "carte" / f) for f in ("GL010001.LRV", "GL020001.LRV")}
+
+
 def test_what_lies_along_a_route_comes_in_order_with_distance_and_side(extract):
     found = route_scout.along(NORTH, osm_extract.read(extract)["elements"], within_m=50)
     assert [f["element"] for f in found] == ["node/104", "node/101", "node/105", "way/301", "node/107"]

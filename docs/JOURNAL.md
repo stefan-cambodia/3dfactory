@@ -4,6 +4,18 @@ Une entrée par intervention. On y note ce qui a été installé, créé, modifi
 
 ---
 
+## 2026-12-28, jusqu'à 13 h 12 — Du repérage à l'image (étape 13 quater)
+
+**Installations : aucune. `sudo` : non utilisé. Suppressions : aucune. Commité et poussé sur le dépôt public après accord (« oui, commite et pousse »).** Demande : « continue » (deux fois ; la première session s'est coupée après le code et ses tests, avant les essais et le journal).
+
+- `chantrea-3d scout` note, pour chaque élément qu'une balade filmée passe devant, l'instant, la distance, le côté et le fichier vidéo. La fiche du « Repérage » montre ces images ; « Ouvrir la vidéo à cet instant » ouvre « Image d'une vidéo… » au bon endroit.
+- **Règle changée après essai sur les vraies vidéos.** L'image retenue était la plus proche : l'élément y était presque toujours à 30–40° de côté, au bord ou derrière un rétroviseur. C'est maintenant la plus proche **à moins de 20° de l'axe**. La statue dorée de Kep y est entière, le monument aux phoques aussi.
+- **Ce que cela vaut** (les 19 monuments, statues et œuvres, regardés un par un à l'œil) : 2 bien nets, quelques autres reconnaissables mais petits, la plupart non identifiables sur l'image proposée. Seules les copies 640 × 480 des balades sont sur la machine : assez pour reconnaître certains, pas pour générer un modèle.
+- Contrôle dans Chrome sans fenêtre, sur les vraies données : vignettes affichées, fenêtre ouverte à l'instant voulu, aucune erreur, aucune demande hors de la machine. « Tirer cette image » n'a pas été cliqué. 149 tests réussis, 1 sauté.
+- Effets de bord : sur KODAK, rapport de repérage refait et vignettes en cache (`cache/gui_thumbs/`) ; un serveur d'essai (port 8799) lancé et arrêté.
+
+---
+
 ## 2026-12-28, 12 h 04 à 12 h 30 — Statue avec socle, recalage sans réseau, three.js en local (étapes 12 quater et 13 ter)
 
 **Installations : une copie de three.js dans le projet (1,4 Mio, voir plus bas). `sudo` : non utilisé. Suppressions : mes dossiers d'essai et un fichier de cache que j'avais créé le matin.** Demande : « avec socle, ok pour les 3 propositions » (commit et push, copie locale de three.js, recalage sur l'extrait local).

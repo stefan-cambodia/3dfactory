@@ -662,6 +662,25 @@ def _scout_routes(cfg: dict) -> list[Path]:
     return found
 
 
+def _video_sizes(report: dict) -> dict:
+    """La définition de chaque vidéo où un élément repéré est devant la caméra : elle dit ce que vaut l'image."""
+    from processing.image_analysis import video
+
+    sizes = {}
+    if not shutil.which("ffprobe"):
+        return sizes
+    for item in report["landmarks"]:
+        for seen in item["routes"]:
+            for view in seen.get("views") or []:
+                if view["video"] not in sizes:
+                    try:
+                        info = video.probe(Path(view["video"]))
+                        sizes[view["video"]] = {"width": info["width"], "height": info["height"]}
+                    except (OSError, ValueError, RuntimeError, KeyError):
+                        sizes[view["video"]] = None
+    return {k: v for k, v in sizes.items() if v}
+
+
 def cmd_scout(cfg: dict, a) -> int:
     """Ce qu'OpenStreetMap connaît le long des trajets : monuments, statues, ronds-points, lieux de culte."""
     from processing import osm_extract, route_scout
@@ -696,6 +715,7 @@ def cmd_scout(cfg: dict, a) -> int:
     except (OSError, ValueError) as exc:
         raise Stop(str(exc)) from None
     report = route_scout.scout(routes, data, within_m=float(within), known=route_scout.models(cfg["paths"]["library"]))
+    report["videos"] = _video_sizes(report)
     out = cfg["paths"]["workspace"] / "reperage" / "reperage.json"
     _write(out, report)
     for line in route_scout.summary(report, worship=a.worship):
